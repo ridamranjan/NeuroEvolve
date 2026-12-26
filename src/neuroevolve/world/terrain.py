@@ -28,6 +28,7 @@ class World:
                 self.add(WorldObject(x, y, radius, kind))
 
     def add(self, obj: WorldObject) -> None:
+        obj.id = len(self.objects)
         self.objects.append(obj)
         self.grid.add(obj)
 
@@ -48,12 +49,18 @@ class World:
         raise ValueError("Cannot place object clear of rocks. Reduce obstacles or enlarge world.")
 
     def move(self, x: float, y: float, dx: float, dy: float, radius: float) -> tuple[float, float]:
-        """Clamp destination to map, then stop at earliest segment vs expanded rock contact."""
+        """Slide once along a rock, sweeping the tangent against other obstacles too."""
+        return self._sweep(x, y, dx, dy, radius, slide=True)
+
+    def _sweep(
+        self, x: float, y: float, dx: float, dy: float, radius: float, *, slide: bool
+    ) -> tuple[float, float]:
         dx = min(self.width - radius, max(radius, x + dx)) - x
         dy = min(self.height - radius, max(radius, y + dy)) - y
         length = hypot(dx, dy)
         if length == 0:
             return x, y
+        hit = None
         limit = length
         ux, uy = dx / length, dy / length
         for rock in self.nearby(x + dx / 2, y + dy / 2, radius + length / 2):
@@ -64,10 +71,23 @@ class World:
             across = rx * uy - ry * ux
             gap = (rock.radius + radius) ** 2 - across**2
             if along > 0 and gap > 0:
-                limit = min(limit, max(0.0, along - sqrt(gap) - 1e-9))
+                contact = max(0.0, along - sqrt(gap) - 1e-9)
+                if contact < limit:
+                    limit = contact
+                    hit = rock
         if limit == length:
             return x + dx, y + dy
-        return x + ux * limit, y + uy * limit
+        x, y = x + ux * limit, y + uy * limit
+        if not slide or hit is None:
+            return x, y
+        # Discard the inward component. A head-on impact has no tangential motion.
+        nx, ny = x - hit.x, y - hit.y
+        norm = hypot(nx, ny)
+        if norm == 0:
+            return x, y
+        tx, ty = -ny / norm, nx / norm
+        remaining = (length - limit) * (ux * tx + uy * ty)
+        return self._sweep(x, y, remaining * tx, remaining * ty, radius, slide=False)
 
     def consume(self, obj: WorldObject) -> bool:
         """Grant one serving. Water is unlimited and each food patch holds one serving."""

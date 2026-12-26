@@ -25,3 +25,11 @@ regen_seconds = 10
 [traits]
 # speed = [30, 40]
 # radius = [4, 4]
+
+[controller]
+mode = "rule"
+seed = 17
+weight_seed = 23
+hidden = [16]
+activation = "tanh"
+bias = true

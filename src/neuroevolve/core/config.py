@@ -9,6 +9,33 @@ from neuroevolve.biology.genome import validate_ranges
 
 
 @dataclass(frozen=True, slots=True)
+class ControllerConfig:
+    mode: str = "rule"
+    seed: int = 17
+    weight_seed: int = 23
+    hidden: tuple[int, ...] = (16,)
+    activation: str = "tanh"
+    bias: bool = True
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("random", "rule", "neural"):
+            raise ValueError("Unknown controller mode")
+        if self.activation not in ("tanh", "relu"):
+            raise ValueError("Expected tanh or relu activation")
+        if any(type(x) is not int or x < 0 for x in (self.seed, self.weight_seed)):
+            raise ValueError("Controller seeds must be nonnegative integers")
+        if type(self.bias) is not bool:
+            raise TypeError("bias must be boolean")
+        if (
+            not isinstance(self.hidden, (tuple, list))
+            or len(self.hidden) > 16
+            or any(type(w) is not int or not 1 <= w <= 1024 for w in self.hidden)
+        ):
+            raise ValueError("Expected at most 16 hidden widths in 1..1024")
+        object.__setattr__(self, "hidden", tuple(self.hidden))
+
+
+@dataclass(frozen=True, slots=True)
 class SimulationConfig:
     """Immutable configuration parameters for initializing and running a simulation.
 
@@ -41,6 +68,7 @@ class SimulationConfig:
     initial_obstacles: int = 30
     cell_size: int = 48
     regen_seconds: int = 10
+    controller: ControllerConfig = ControllerConfig()
     traits: Mapping[str, tuple[float, float]] = field(default_factory=dict, hash=False)
 
     @classmethod
@@ -59,17 +87,22 @@ class SimulationConfig:
         if not isinstance(settings, dict):
             raise TypeError(f"{path}: expected a [simulation] table")
 
-        extra = document.keys() - {"simulation", "traits"}
+        extra = document.keys() - {"simulation", "traits", "controller"}
         if extra:
             raise ValueError(f"{path}: unknown top-level keys: {', '.join(sorted(extra))}")
 
         unknown = settings.keys() - {field.name for field in fields(cls)} | (
-            {"traits"} & settings.keys()
+            {"traits", "controller"} & settings.keys()
         )
         if unknown:
             raise ValueError(f"{path}: unknown simulation settings: {', '.join(sorted(unknown))}")
 
-        return cls(**settings, traits=document.get("traits", {}))
+        controller = document.get("controller", {})
+        if not isinstance(controller, dict):
+            raise TypeError("Expected [controller] table")
+        return cls(
+            **settings, traits=document.get("traits", {}), controller=ControllerConfig(**controller)
+        )
 
     def __post_init__(self) -> None:
         """Validate settings after initialization.
@@ -87,6 +120,8 @@ class SimulationConfig:
             "initial_obstacles",
         )
 
+        if not isinstance(self.controller, ControllerConfig):
+            raise TypeError("Expected ControllerConfig")
         if not isinstance(self.traits, Mapping):
             raise TypeError("traits must be a table")
         validate_ranges(self.traits)
@@ -98,7 +133,7 @@ class SimulationConfig:
 
         # 1. Runtime Type Validation (covers all fields, including seed)
         for field_info in fields(self):
-            if field_info.name == "traits":
+            if field_info.name in ("traits", "controller"):
                 continue
             value = getattr(self, field_info.name)
             if isinstance(value, bool) or not isinstance(value, int):

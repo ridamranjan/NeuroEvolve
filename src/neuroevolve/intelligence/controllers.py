@@ -1,24 +1,8 @@
-"""Stateless baseline policies. Angles in radians, distances in world units."""
-
-from dataclasses import dataclass
-from math import pi
 from random import Random
 from typing import Protocol
 
-
-@dataclass(frozen=True, slots=True)
-class Observation:
-    energy: float
-    hydration: float
-    food_angle: float | None
-    water_angle: float | None
-    blocked: bool
-
-
-@dataclass(frozen=True, slots=True)
-class Action:
-    turn: float  # requested relative angle, limited by the genome during movement
-    throttle: float = 1.0
+from neuroevolve.intelligence.actions import Action
+from neuroevolve.intelligence.sensors import Observation
 
 
 class Controller(Protocol):
@@ -27,15 +11,25 @@ class Controller(Protocol):
 
 class RandomController:
     def decide(self, view: Observation, rng: Random) -> Action:
-        return Action(rng.uniform(-pi, pi))
+        return Action(
+            rng.uniform(-1, 1),
+            rng.random(),
+            rng.random() < 0.5,
+            rng.random() < 0.5,
+            float(rng.random() < 0.1),
+        )
 
 
 class RuleController:
     def decide(self, view: Observation, rng: Random) -> Action:
+        hungry, thirsty = view.energy < 0.8, view.hydration < 0.8
         if view.blocked:
-            return Action(pi, 0)
-        needs = [(view.energy, view.food_angle), (view.hydration, view.water_angle)]
-        for level, angle in sorted(needs, key=lambda item: item[0]):
-            if level < 0.8 and angle is not None:
-                return Action(angle, 1.0 if abs(angle) < 0.6 else 0.0)
-        return Action(rng.uniform(-0.1, 0.1))
+            return Action(1, 0, hungry, thirsty)
+        needs = [
+            (view.energy, view.food_seen, view.food_angle),
+            (view.hydration, view.water_seen, view.water_angle),
+        ]
+        for level, seen, angle in sorted(needs):
+            if level < 0.8 and seen:
+                return Action(max(-1, min(1, angle * 10)), float(abs(angle) < 0.2), hungry, thirsty)
+        return Action(rng.uniform(-1, 1), 1, hungry, thirsty)

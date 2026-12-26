@@ -1,11 +1,13 @@
-from math import atan2, cos, hypot, pi, sin, tau
+from math import cos, hypot, sin, tau
 from random import Random
 from time import perf_counter
 
 from neuroevolve.biology.creature import Creature
 from neuroevolve.biology.genome import Genome
 from neuroevolve.core.config import SimulationConfig
-from neuroevolve.intelligence.controllers import Action, Controller, Observation, RuleController
+from neuroevolve.intelligence.actions import Action, Decision
+from neuroevolve.intelligence.controllers import Controller, RandomController, RuleController
+from neuroevolve.intelligence.sensors import Observation, observe
 from neuroevolve.research.metrics import Metrics
 from neuroevolve.world.terrain import World
 
@@ -15,12 +17,24 @@ class Engine:
 
     def __init__(self, config: SimulationConfig, controller: Controller | None = None):
         self.config = config
-        self.controller = controller or RuleController()
+        if controller is None:
+            match config.controller.mode:
+                case "neural":
+                    from neuroevolve.intelligence.neural import NeuralController
+
+                    controller = NeuralController(config.controller)
+                case "random":
+                    controller = RandomController()
+                case _:
+                    controller = RuleController()
+        self.controller = controller
         self.dt = 1 / config.tick_rate
         self.reset()
 
     def reset(self) -> None:
         self.rng = Random(self.config.seed)
+        self.policy_rng = Random(self.config.controller.seed)
+        self.decisions: dict[int, Decision] = {}
         self.world = World(self.config, self.rng)
         self.metrics = Metrics()
         self.creatures: list[Creature] = []
@@ -35,57 +49,73 @@ class Engine:
         return self.metrics.ticks
 
     def observe(self, c: Creature) -> Observation:
-        g = c.genome
-        nearest = {}
-        for obj in self.world.nearby(c.x, c.y, g.vision):
-            if obj.kind == "rock" or not obj.available:
-                continue
-            dx, dy = obj.x - c.x, obj.y - c.y
-            distance_sq = dx * dx + dy * dy
-            if obj.kind not in nearest or distance_sq < nearest[obj.kind][0]:
-                nearest[obj.kind] = distance_sq, dx, dy
+        return observe(self.world, c, self.ticks < self._escape_until.get(c.id, 0))
 
-        def angle(kind: str) -> float | None:
-            if kind not in nearest:
-                return None
-            _, dx, dy = nearest[kind]
-            return (atan2(dy, dx) - c.heading + pi) % tau - pi
-
-        return Observation(
-            c.energy / g.max_energy,
-            c.hydration / g.max_hydration,
-            angle("food"),
-            angle("water"),
-            self.ticks < self._escape_until.get(c.id, 0),
-        )
-
-    def _apply(self, c: Creature, action: Action) -> None:
+    def _apply(self, c: Creature, action: Action) -> Action:
         g = c.genome
         limit = g.turn_rate * self.dt
-        c.heading = (c.heading + max(-limit, min(limit, action.turn))) % tau
-        length = g.speed * self.dt * max(0, min(1, action.throttle))
+        c.heading = (c.heading + limit * action.turn) % tau
+        length = 0.0 if action.resting else g.speed * self.dt * action.throttle
         x, y = self.world.move(c.x, c.y, length * cos(c.heading), length * sin(c.heading), g.radius)
         distance = hypot(x - c.x, y - c.y)
+        if action.resting:
+            self.metrics.rest_steps += 1
+        elif not length:
+            self.metrics.idle_steps += 1
+        elif distance > 1e-8:
+            self.metrics.moving_steps += 1
+        else:
+            self.metrics.blocked_steps += 1
         if distance + 1e-8 < length:
             # Rotate away from a collision before resuming pursuit.
-            self._escape_until[c.id] = self.ticks + 1 + int(2.1 / limit)
+            self._escape_until[c.id] = self.ticks + 1 + max(1, int(2.1 / limit))
         c.x, c.y = x, y
-        for obj in self.world.nearby(x, y, g.radius):
-            if obj.kind == "food" and c.energy < 0.8 * g.max_energy and self.world.consume(obj):
-                c.eat()
-                self.metrics.food += 1
-            elif obj.kind == "water" and c.hydration < 0.8 * g.max_hydration:
-                c.drink()
-                self.metrics.water += 1
+        self.metrics.distance += distance
+        ate = drank = False
+        if action.eat or action.drink:
+            for obj in self.world.nearby(x, y, g.radius):
+                if (
+                    obj.kind == "food"
+                    and action.eat
+                    and not ate
+                    and c.energy < g.max_energy
+                    and self.world.consume(obj)
+                ):
+                    c.eat()
+                    ate = True
+                    self.metrics.food += 1
+                if (
+                    obj.kind == "water"
+                    and action.drink
+                    and not drank
+                    and c.hydration < g.max_hydration
+                    and self.world.consume(obj)
+                ):
+                    c.drink()
+                    drank = True
+                    self.metrics.water += 1
         c.update(self.dt, distance, self.world.biome(x))
+        return Action(
+            action.turn,
+            min(action.throttle, distance / (g.speed * self.dt)),
+            ate,
+            drank,
+            float(action.resting),
+        )
 
     def step(self) -> None:
         start = perf_counter()
         self.world.advance(self.dt)
-        actions = [self.controller.decide(self.observe(c), self.rng) for c in self.creatures]
+        views = [self.observe(c) for c in self.creatures]
+        before = perf_counter()
+        actions = [self.controller.decide(v, self.policy_rng).bounded() for v in views]
+        self.metrics.decision_seconds += perf_counter() - before
+        self.metrics.decisions += len(actions)
+        self.decisions = {}
         survivors = []
-        for c, action in zip(self.creatures, actions, strict=True):
-            self._apply(c, action)
+        for c, view, action in zip(self.creatures, views, actions, strict=True):
+            executed = self._apply(c, action)
+            self.decisions[c.id] = Decision(view, action, executed)
             if c.alive:
                 survivors.append(c)
             else:

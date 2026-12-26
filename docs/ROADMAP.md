@@ -10,11 +10,17 @@ Follow the [Phase 1 plan](phase-1.md) for package setup, validated configuration
 
 **Done when** creatures can find and consume resources, collide with obstacles and die from depletion. Visual and headless runs agree for the same inputs, targeted tests pass and benchmarks cover 100, 500 and 1,000 creatures.
 
-## 2. [Compare controllers](phase-2.md)
+## 2. [Compare controllers](phase-2.md) (complete)
+
+See the [matched measurements](../README.md#measured-comparison) and [controller contract](ARCHITECTURE.md#phase-2-controller-contract).
 
 Define a common interface for local observations, internal state and actions. Connect random, rule-based and fixed-topology NumPy controllers to the same simulation. Record survival and resource use per run.
 
 **Done when** all three controllers can run the same seeded scenarios, tests cover observation and action bounds, and a repeated run reproduces its metrics.
+
+## 2.1. [Validate movement and rest](phase-2.1.md) (complete)
+
+Compare stationary and moving decisions across network initializations. Verify collision response, independent requests and energy costs without adding survival rules.
 
 ## 3. [Evolve fixed networks and traits](phase-3.md)
 

@@ -106,6 +106,43 @@ class Renderer:
                 self.text(920, 300 + i * 22, field.name.replace("_", " ").capitalize(), MUTED)
                 self.text(1100, 300 + i * 22, f"{getattr(c.genome, field.name):.4g}")
 
+        if inspected is not None and inspected.id in engine.decisions:
+            trace = engine.decisions[inspected.id]
+            v = trace.inputs
+            mode = engine.config.controller.mode
+            label = "Neural (untrained)" if mode == "neural" else mode.capitalize()
+            self.text(18, 568, label + "  /  Inputs", ACCENT)
+            self.text(18, 590, f"Energy {v.energy:.2f}   Water {v.hydration:.2f}")
+            self.text(18, 612, f"Health {v.health:.2f}   Blocked {int(v.blocked)}")
+            self.text(18, 635, "Click empty space for controls", MUTED)
+            self.text(276, 568, "Target     Range     Angle / pi", ACCENT)
+            for i, kind in enumerate(("food", "water", "rock")):
+                seen, distance, angle = v[4 + 3 * i : 7 + 3 * i]
+                y = 590 + i * 22
+                self.text(276, y, kind.capitalize())
+                self.text(355, y, f"{distance:.2f}" if seen else "Absent", MUTED)
+                if seen:
+                    self.text(443, y, f"{angle:+.2f}")
+            if trace.executed.rest:
+                state = "Resting"
+            elif trace.executed.throttle > 1e-8:
+                state = "Moving"
+            elif trace.requested.throttle:
+                state = "Blocked"
+            else:
+                state = "Turning" if trace.executed.turn else "Idle"
+            self.text(536, 568, state, ACCENT)
+            for i, name in enumerate(("Turn", "Move", "Eat", "Drink", "Rest")):
+                self.text(638 + i * 51, 568, name, ACCENT)
+            for y, name, action in (
+                (596, "Requested", trace.requested),
+                (622, "Executed", trace.executed),
+            ):
+                self.text(536, y, name, MUTED)
+                for i, value in enumerate(action):
+                    self.text(638 + i * 51, y, str(int(value)) if i in (2, 3) else f"{value:.2f}")
+            return
+
         for i, (name, color) in enumerate((*BIOMES, *COLORS.items())):
             x = 24 + i * 144
             pg.draw.circle(screen, color, (x, 583), 7)

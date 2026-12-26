@@ -1,13 +1,35 @@
 # NeuroEvolve architecture
 
-## Phase 1 implementation
+## Simulation loop
 
 The CLI loads immutable SimulationConfig settings. Engine.reset reconstructs the world and population from one local seeded Random stream. Both drivers call Engine.step. Only the visual driver imports Pygame. Reproduce a run with the same software, settings, controller, seed and tick count. Wall-clock metrics vary.
 
 1. Regenerate due food, then gather local observations from the spatial hash. Each controller chooses a relative turn and throttle before any creature moves.
-2. Resolve in ascending creature ID order. Limit radians turned and distance travelled by the genome and timestep. Sweep circles against rocks and clamp to boundaries. Below 80% reserve, consume touching resources up to capacity. Earlier IDs win contested meals.
+2. Resolve in ascending creature ID order. Limit radians turned and distance travelled by the genome and timestep. Sweep circles against rocks and clamp to boundaries. Honor explicit intake requests on contact up to capacity. The rule controller requests intake below 80% reserve. Earlier IDs win contested meals.
 3. For dt = 1 / tick_rate seconds, subtract basal_rate × dt + movement_cost × actual distance from energy. Subtract thirst_rate × dt times 0.8 in forest, 1 in grassland or 1.5 in desert from hydration. Clamp reserves at zero. Each empty reserve costs its damage rate × dt in health. Remove creatures at zero health or lifespan and average survival over completed lives.
 4. Record tick duration and counts. Rendering reads state without drawing random numbers.
+
+## Phase 2 controller contract
+
+The engine regenerates food and snapshots all observations before any movement. A policy receives only an immutable tuple and a separate decision RNG (seed 17). Reset reconstructs both random streams. The neural policy shares one fixed, read-only network across the population. The inspector reads the recorded tuple, bounded request and actual execution without rerunning inference.
+
+| Zero-based indices | Input | Units and bounds |
+| --- | --- | --- |
+| 0–2 | Energy, hydration, health | Fraction of individual capacity, 0 to 1 |
+| 3 | Blocked | 1 during the short recovery period after clipped movement, otherwise 0 |
+| 4–6 | Food | Visible flag, distance fraction, relative bearing |
+| 7–9 | Water | Same order |
+| 10–12 | Rock | Same order |
+
+Sensors use a full circle without occlusion or wrapping. A target center must lie within vision. Choose the nearest available center, breaking ties by insertion ID. Distance is center distance divided by vision, from 0 to 1. Bearing is clockwise from heading in units of pi, from −1 inclusive to 1 exclusive. Missing targets encode as (0, 0, 0), coincident centers as (1, 0, 0).
+
+The five outputs in order are turn, movement, eat, drink and rest. Turn spans −1 to 1 times the genome turn limit per tick, movement spans 0 to 1 times the maximum step. Movement and rest are independent strengths in [0, 1]. Positive rest at least as strong as movement suppresses translation only. The engine always permits requested turning and checks explicit intake requests for at most one meal and one drink. Metabolism continues during rest. A glancing rock contact projects the remaining displacement onto the tangent and sweeps that segment once more. A normal impact adds no sideways motion. Executed movement reflects actual distance after collisions. Executed intake flags record successful refills.
+
+### Worked network example
+
+Default widths are 13 → 16 → 5. The hidden list accepts up to 16 widths of 1–1024, including an empty list for a direct projection. Each layer computes W x + b. Seed 23 initializes normal weights with standard deviation 1 / sqrt(input width) and normal biases with standard deviation 0.1, or zero biases when disabled. Hidden activations support tanh and ReLU. The output uses tanh, takes the positive parts of movement and rest, and sets eat and drink for positive values. Zero outputs give no action.
+
+For the unit test, one ReLU unit uses only energy 0.5. Its output is max(0, 2 × 0.5 − 0.25) = 0.75. Output weights (1, −1, 0, 0, 0) and biases (0, 0, 1, −1, 0) produce logits (0.75, −0.75, 1, −1, 0). The request turns by 0.635 of the limit, requests no translation because its movement output is negative and requests food only.
 
 ## Longer-term design
 

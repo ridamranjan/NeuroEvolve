@@ -12,6 +12,7 @@ class WorldObject:
     radius: float
     kind: Literal["rock", "water", "food"]
     available: bool = True
+    id: int = -1
 
 
 class SpatialGrid:

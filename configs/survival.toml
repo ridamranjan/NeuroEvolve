@@ -1,0 +1,4 @@
+[simulation]
+initial_population = 20
+tick_rate = 10
+seed = 49

@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 1 is playable. The simulation uses random or rule-based controllers. Learning and evolution remain future work.
+> Phase 2.1 is playable. Compare random, rule-based and untrained NumPy controllers in the same seeded world. Training and evolution remain future work.
 
 ## Overview
 
@@ -84,7 +84,8 @@ The project is designed for local, CPU-first execution without requiring externa
 See the [full roadmap](docs/ROADMAP.md) for completion criteria and the [Phase 1 plan](docs/phase-1.md) for the first milestone.
 
 - [x] **Phase 1** — Build the first playable simulation
-- [ ] **Phase 2** — Compare controllers
+- [x] **Phase 2** — Compare controllers
+- [x] **Phase 2.1** — Validate movement, rest and collision response
 - [ ] **Phase 3** — Evolve fixed networks and traits
 - [ ] **Phase 4** — Make experiments repeatable
 - [ ] **Phase 5** — Evolve network topology
@@ -125,9 +126,76 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
 
+### Phase 2 controller comparison
+
+Run these commands from an activated environment. The viewer shows the last completed decision when you select a creature. Pause and press N to inspect one decision at a time. Click empty terrain to restore the controls.
+
+```powershell
+python -m neuroevolve --controller neural
+python -m neuroevolve --controller random --headless --ticks 600
+python -m neuroevolve --compare --config configs/survival.toml --ticks 2500
+New-Item -ItemType Directory -Force data | Out-Null
+./benchmarks/phase2.ps1 | Set-Content -Encoding utf8 data/phase2.jsonl
+```
+
+The CLI overrides the mode in [default.toml](configs/default.toml). Each configuration below can be used as a standalone TOML file. Omitted settings use the built-in defaults.
+
+```toml
+[simulation]
+[controller]
+mode = "random"
+seed = 17
+```
+
+```toml
+[simulation]
+[controller]
+mode = "rule"
+```
+
+```toml
+[simulation]
+[controller]
+mode = "neural"
+weight_seed = 23
+hidden = [16]
+activation = "tanh"
+bias = true
+```
+
+See the [input and action reference](docs/ARCHITECTURE.md#phase-2-controller-contract) for bounds and a worked example. Run the test commands above to check all three modes, including SDL dummy-display agreement.
+
+#### Phase 2.1 behaviour validation
+
+Select a creature to see its movement state. A positive rest request stops translation if it equals or exceeds the move request. Turning, eating and drinking remain independent. A glancing collision can slide along the surface. A direct impact can still stop a creature until its controller changes direction.
+
+Use `python -m neuroevolve --controller neural --weight-seed 24` to inspect another untrained network. Run `./benchmarks/phase2_1.ps1` for the [three initialization trials](docs/phase-2.1.md). The JSON counts moving, resting, idle and fully blocked creature steps separately. The default network moved on 84.2% of creature steps in the survival scenario. Other seeds can remain mostly inactive.
+
+#### Measured comparison
+
+The following tables record the original Phase 2 baseline before Phase 2.1 changed action resolution and collision handling. See [current measurements](docs/phase-2.1.md) for the updated behaviour.
+
+Each row used world seed 49, controller seed 17 and weight seed 23 on Windows with Python 3.12.10 and NumPy 2.5.5. The [survival scenario](configs/survival.toml) ran 20 creatures for 2,500 ticks at 10 ticks per simulated second. All 20 died in each run. Counts are successful interactions, including partial refills. Distance is summed over creatures.
+
+| Controller | Mean survival (s) | Meals | Drinks | Distance (world units) |
+| --- | ---: | ---: | ---: | ---: |
+| Random | 92.14 | 79 | 132 | 24,064.79 |
+| Rule | 148.03 | 198 | 124 | 74,757.77 |
+| Neural (untrained) | 70.62 | 1 | 0 | 308.39 |
+
+The timing trials used 100 ticks at 60 ticks per simulated second. Each cell reports mean **microseconds per decision / engine ticks per wall second**. Decision timing includes action validation and excludes sensing. Total throughput includes sensing and physics. Each measurement is a single run and can vary with load.
+
+| Creatures | Random | Rule | Neural (untrained) |
+| ---: | ---: | ---: | ---: |
+| 100 | 2.65 / 305.93 | 3.01 / 316.83 | 36.36 / 148.12 |
+| 500 | 2.81 / 54.79 | 3.12 / 57.12 | 27.62 / 36.47 |
+| 1,000 | 2.80 / 29.63 | 3.38 / 26.83 | 27.80 / 18.18 |
+
+No deaths occurred in the short timing trials. JSON reports null for mean completed lifetime when there are no deaths. Mean survival includes living creatures at their age when the trial ends. Compare behaviour separately from timing fields. One world and one network initialization provide a baseline for this scenario only.
+
 ### Phase 1 measurements
 
-Run `./benchmarks/phase1.ps1` from PowerShell with the environment active. Each row is one local Windows Python 3.12.10 headless run of 300 ticks with seed 49 and the rule controller. Throughput covers engine steps. CPU is process time divided by wall time (100% represents one logical core). CPU and peak working set are sampled every 50 ms including startup.
+For the historical Phase 1 results, use commit `0fde26b` and run `./benchmarks/phase1.ps1` from PowerShell with the environment active. Each row is one local Windows Python 3.12.10 headless run of 300 ticks with seed 49 and the rule controller. Throughput covers engine steps. CPU is process time divided by wall time (100% represents one logical core). CPU and peak working set are sampled every 50 ms including startup.
 
 | Creatures | Ticks/s | Mean ms/tick | CPU | Peak MiB |
 | ---: | ---: | ---: | ---: | ---: |
