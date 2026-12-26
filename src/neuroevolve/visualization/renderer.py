@@ -1,0 +1,188 @@
+"""Interactive driver. Only event handling and the fixed-step loop issue engine commands."""
+
+import math
+import os
+from dataclasses import fields
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+import pygame as pg
+
+from neuroevolve.core.engine import Engine
+from neuroevolve.visualization.camera import Camera
+
+VIEW = (900, 560)
+SIZE = (1180, 660)
+BIOMES = (("Forest", "#214b40"), ("Grassland", "#506637"), ("Desert", "#92683f"))
+COLORS = {"food": "#bdff76", "water": "#63ceff", "rock": "#a59d99"}
+INK = "#edf6f3"
+MUTED = "#adc3c4"
+ACCENT = "#67ebc1"
+
+
+def fit(engine: Engine) -> Camera:
+    return Camera.fit(engine.config.world_width, engine.config.world_height, VIEW)
+
+
+def pick(engine: Engine, camera: Camera, point: tuple[int, int]) -> int | None:
+    nearest = math.inf
+    selected = None
+    for creature in engine.creatures:
+        distance = math.dist(point, camera.project(creature.x, creature.y))
+        if distance <= max(9, creature.genome.radius * camera.scale) and distance < nearest:
+            nearest = distance
+            selected = creature.id
+    return selected
+
+
+class Renderer:
+    def __init__(self, screen: pg.Surface):
+        self.screen = screen
+        self.font = pg.font.Font(None, 21)
+        self.title = pg.font.Font(None, 28)
+
+    def text(self, x: int, y: int, value: str, color: str = INK, large: bool = False) -> None:
+        font = self.title if large else self.font
+        self.screen.blit(font.render(value, True, color), (x, y))
+
+    def draw(
+        self,
+        engine: Engine,
+        camera: Camera,
+        selected: int | None,
+        paused: bool,
+        speed: float,
+        fps: float,
+    ) -> None:
+        screen = self.screen
+        screen.fill("#101920")
+        screen.set_clip((0, 0, *VIEW))
+        width, height = engine.config.world_width, engine.config.world_height
+        for i, (_, color) in enumerate(BIOMES):
+            x, y = camera.project(i * width / 3, 0)
+            right, bottom = camera.project((i + 1) * width / 3, height)
+            pg.draw.rect(screen, color, (x, y, right - x, bottom - y))
+
+        for obj in engine.world.objects:
+            if obj.available or obj.kind != "food":
+                pg.draw.circle(
+                    screen,
+                    COLORS[obj.kind],
+                    camera.project(obj.x, obj.y),
+                    max(2, round(obj.radius * camera.scale)),
+                )
+
+        inspected = None
+        for c in engine.creatures:
+            x, y = camera.project(c.x, c.y)
+            r = max(3, round(c.genome.radius * camera.scale))
+            if c.id == selected:
+                inspected = c
+                pg.draw.circle(screen, "#ffdc72", (x, y), r + 5, 2)
+            pg.draw.circle(screen, "#172327", (x, y), r + 1)
+            pg.draw.circle(screen, INK, (x, y), r)
+            tip = (x + math.cos(c.heading) * (r + 3), y + math.sin(c.heading) * (r + 3))
+            pg.draw.line(screen, "#172327", (x, y), tip, 2)
+        screen.set_clip(None)
+
+        pg.draw.rect(screen, "#192930", (900, 0, 280, SIZE[1]))
+        self.text(920, 18, "NeuroEvolve", ACCENT, True)
+        status = "Paused" if paused else "Running"
+        self.text(920, 50, f"{status}   {speed:g}x    Tick {engine.ticks}")
+        m = engine.metrics
+        self.text(920, 78, f"Alive {len(engine.creatures)}     Deaths {m.deaths}")
+        self.text(920, 102, f"Meals {m.food}     Drinks {m.water}")
+        self.text(920, 126, f"{fps:.0f} FPS    {m.ticks_per_second:.0f} ticks/s (compute)", MUTED)
+        pg.draw.line(screen, "#395057", (920, 160), (1160, 160))
+        if inspected is None:
+            hint = "Click a creature to inspect" if selected is None else "Creature has died"
+            self.text(920, 182, hint, ACCENT)
+        else:
+            c = inspected
+            self.text(920, 179, f"Creature #{c.id}     {c.age:.1f} s", ACCENT, True)
+            self.text(920, 211, f"Energy {c.energy:.1f}    Water {c.hydration:.1f}")
+            self.text(920, 236, f"Health {c.health:.1f}")
+            self.text(920, 273, "GENOME", ACCENT)
+            for i, field in enumerate(fields(c.genome)):
+                self.text(920, 300 + i * 22, field.name.replace("_", " ").capitalize(), MUTED)
+                self.text(1100, 300 + i * 22, f"{getattr(c.genome, field.name):.4g}")
+
+        for i, (name, color) in enumerate((*BIOMES, *COLORS.items())):
+            x = 24 + i * 144
+            pg.draw.circle(screen, color, (x, 583), 7)
+            self.text(x + 15, 576, name.capitalize())
+        self.text(
+            18,
+            603,
+            "Space   Pause / resume         N   Step         +/-   Speed         "
+            "R   Reset seed         Esc   Quit",
+        )
+        self.text(
+            18,
+            630,
+            "Left click   Inspect         Right drag   Pan         Wheel   Zoom"
+            "         Home   Fit world",
+            MUTED,
+        )
+
+
+def run(engine: Engine) -> None:
+    try:
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_caption("NeuroEvolve")
+        renderer = Renderer(pg.display.set_mode(SIZE))
+        clock = pg.time.Clock()
+        camera = fit(engine)
+        selected = None
+        paused = False
+        speed = 1.0
+        pending = 0.0
+        while True:
+            elapsed = clock.tick(60) / 1000
+            for event in pg.event.get():
+                if event.type == pg.QUIT:
+                    return
+                if event.type == pg.KEYDOWN:
+                    match event.key:
+                        case pg.K_ESCAPE:
+                            return
+                        case pg.K_SPACE:
+                            paused = not paused
+                        case pg.K_n:
+                            paused = True
+                            engine.step()
+                        case pg.K_r:
+                            engine.reset()
+                            selected = None
+                            pending = elapsed = 0.0
+                        case pg.K_HOME:
+                            camera = fit(engine)
+                        case pg.K_EQUALS | pg.K_PLUS | pg.K_KP_PLUS:
+                            speed = min(8, speed * 2)
+                        case pg.K_MINUS | pg.K_KP_MINUS:
+                            speed = max(0.25, speed / 2)
+                elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                    if pg.Rect(0, 0, *VIEW).collidepoint(event.pos):
+                        selected = pick(engine, camera, event.pos)
+                elif event.type == pg.MOUSEMOTION and event.buttons[2]:
+                    camera.left += event.rel[0]
+                    camera.top += event.rel[1]
+                elif event.type == pg.MOUSEWHEEL:
+                    ratio = camera.scale / fit(engine).scale
+                    target = max(0.25, min(16, ratio * 1.2**event.y))
+                    camera.zoom(pg.mouse.get_pos(), target / ratio)
+
+            if not paused:
+                pending += elapsed * engine.config.tick_rate * speed
+                # Slow down under load instead of accumulating unbounded catch-up work.
+                steps = min(int(pending), 12)
+                pending %= 1
+                for _ in range(steps):
+                    engine.step()
+            renderer.draw(engine, camera, selected, paused, speed, clock.get_fps())
+            pg.display.flip()
+    except pg.error as exc:
+        raise RuntimeError(f"Pygame display error: {exc}") from exc
+    finally:
+        pg.display.quit()
+        pg.font.quit()

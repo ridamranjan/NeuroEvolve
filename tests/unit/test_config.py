@@ -1,4 +1,6 @@
+import tomllib
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 
 import pytest
 
@@ -75,3 +77,38 @@ def test_zero_is_allowed_for_non_negative_fields(field):
 def test_one_is_valid_for_every_field(field):
     config = SimulationConfig(**{field: 1})
     assert getattr(config, field) == 1
+
+
+def test_default_toml_matches_constructor():
+    path = Path(__file__).resolve().parents[2] / "configs" / "default.toml"
+    assert SimulationConfig.from_toml(path) == SimulationConfig()
+
+
+def test_partial_toml_uses_defaults(tmp_path):
+    path = tmp_path / "partial.toml"
+    path.write_text("[simulation]\nseed = 0\ntick_rate = 30", encoding="utf-8")
+    assert SimulationConfig.from_toml(str(path)) == SimulationConfig(seed=0, tick_rate=30)
+
+
+@pytest.mark.parametrize(
+    "content, error, message",
+    [
+        ("[world]", ValueError, "simulation"),
+        ("simulation = 1", TypeError, "simulation"),
+        ("[simulation]\n[other]", ValueError, "other"),
+        ("[simulation]\ninitial_populaton = 50", ValueError, "initial_populaton"),
+        ("[simulation]\nseed = true", TypeError, "seed"),
+        ("[simulation]\ninitial_population = -1", ValueError, "initial_population"),
+        ("[simulation", tomllib.TOMLDecodeError, None),
+    ],
+)
+def test_invalid_toml(tmp_path, content, error, message):
+    path = tmp_path / "invalid.toml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(error, match=message):
+        SimulationConfig.from_toml(path)
+
+
+def test_missing_toml_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        SimulationConfig.from_toml(tmp_path / "missing.toml")

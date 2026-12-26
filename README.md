@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Project status: Early development  the features below describe the intended roadmap, not completed functionality.
+> Phase 1 is playable. The simulation uses random or rule-based controllers. Learning and evolution remain future work.
 
 ## Overview
 
@@ -83,7 +83,7 @@ The project is designed for local, CPU-first execution without requiring externa
 
 See the [full roadmap](docs/ROADMAP.md) for completion criteria and the [Phase 1 plan](docs/phase-1.md) for the first milestone.
 
-- [ ] **Phase 1** — Build the first playable simulation
+- [x] **Phase 1** — Build the first playable simulation
 - [ ] **Phase 2** — Compare controllers
 - [ ] **Phase 3** — Evolve fixed networks and traits
 - [ ] **Phase 4** — Make experiments repeatable
@@ -101,9 +101,41 @@ Emergent behaviour is a research hypothesis, not a guaranteed outcome. Results w
 
 ## Getting started
 
-The project is currently in its learning and foundation stage. Installation and execution instructions will be added once a runnable implementation is available.
+Use Python 3.12. From the repository root in PowerShell, install once and run locally.
 
-The intended initial development environment is Python 3.12, NumPy, Pygame-ce and Pytest. The first milestone is a small 2D world in which creatures move, detect obstacles and interact with resources before neural evolution is introduced.
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m neuroevolve --config configs/default.toml
+python -m neuroevolve --headless --ticks 1800 --seed 49 --population 100 --controller rule
+python -m pytest -q
+ruff check src tests
+```
+
+The installed `neuroevolve` command accepts the same options. Use `--controller random` for the second baseline. Omit `--config` for built-in defaults. CLI seed and population override TOML. The optional `[traits]` table can narrow any of the [15 sampling intervals](src/neuroevolve/biology/genome.py). Equal bounds fix a trait.
+
+| Input | Effect |
+| --- | --- |
+| Left click | Inspect a creature |
+| Right drag, wheel, Home | Pan, zoom, fit world |
+| Space, N | Toggle pause, pause and advance one tick |
+| + / - | Adjust speed from 0.25× to 8× |
+| R, Esc | Reset with the configured seed, exit |
+
+The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
+
+### Phase 1 measurements
+
+Run `./benchmarks/phase1.ps1` from PowerShell with the environment active. Each row is one local Windows Python 3.12.10 headless run of 300 ticks with seed 49 and the rule controller. Throughput covers engine steps. CPU is process time divided by wall time (100% represents one logical core). CPU and peak working set are sampled every 50 ms including startup.
+
+| Creatures | Ticks/s | Mean ms/tick | CPU | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 295.2 | 3.39 | 95.4% | 16.6 |
+| 500 | 54.7 | 18.28 | 95.7% | 17.2 |
+| 1,000 | 29.9 | 33.42 | 97.2% | 18.1 |
+
+These five simulated seconds cover initial movement. A separate 15,000-tick run with 10 creatures and the same seed recorded 124 meals, 81 drinks and 10 deaths with a mean lifetime of 174.82 simulated seconds.
 
 ## Learning resources
 

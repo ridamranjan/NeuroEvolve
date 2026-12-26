@@ -2,7 +2,9 @@
 
 Each phase builds on the previous one. Check a phase off in the [README](../README.md#development-roadmap) once its completion criteria are documented. Keep the seed, configuration and software version with each experiment. Use headless runs for comparisons and visual runs for inspection.
 
-## 1. Build the first playable simulation
+## 1. Build the first playable simulation (complete)
+
+See the [measured results](../README.md#phase-1-measurements) and [implemented tick order](ARCHITECTURE.md#phase-1-implementation).
 
 Follow the [Phase 1 plan](phase-1.md) for package setup, validated configuration, a seeded fixed timestep, spatial queries, movement, obstacles, renewable resources and basic creature biology. Keep rendering separate from simulation updates.
 

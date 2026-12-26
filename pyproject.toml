@@ -1,43 +1,28 @@
 [build-system]
-
-requires = [
-    "setuptools>=68"
-    ]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-
 name = "neuroevolve"
 version = "0.1.0"
 description = "A simulated environment where artificial organisms evolve intelligence without explicitly programmed survival strategies."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
-    "numpy",
-    "pygame-ce"
-]
+dependencies = ["numpy", "pygame-ce"]
+
+[project.scripts]
+neuroevolve = "neuroevolve.__main__:main"
 
 [project.optional-dependencies]
-
-dev = [
-    "pytest",
-    "ruff",
-]
+dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]
-
-where = [
-    "src"
-]
+where = ["src"]
 
 [tool.pytest.ini_options]
-
-testpaths = [
-    "tests"
-]
+testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.ruff]
-
 line-length = 100
 target-version = "py312"

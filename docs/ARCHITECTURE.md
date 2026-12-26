@@ -1,6 +1,17 @@
 # NeuroEvolve architecture
 
-**Status — Phase 1 in progress.** The repository contains a Python package, a validated configuration model and configuration tests. The remaining modules outline the intended architecture. The diagrams, protocols, storage schema and milestones below describe proposed behaviour. Follow the [roadmap](ROADMAP.md) for implementation tasks.
+## Phase 1 implementation
+
+The CLI loads immutable SimulationConfig settings. Engine.reset reconstructs the world and population from one local seeded Random stream. Both drivers call Engine.step. Only the visual driver imports Pygame. Reproduce a run with the same software, settings, controller, seed and tick count. Wall-clock metrics vary.
+
+1. Regenerate due food, then gather local observations from the spatial hash. Each controller chooses a relative turn and throttle before any creature moves.
+2. Resolve in ascending creature ID order. Limit radians turned and distance travelled by the genome and timestep. Sweep circles against rocks and clamp to boundaries. Below 80% reserve, consume touching resources up to capacity. Earlier IDs win contested meals.
+3. For dt = 1 / tick_rate seconds, subtract basal_rate × dt + movement_cost × actual distance from energy. Subtract thirst_rate × dt times 0.8 in forest, 1 in grassland or 1.5 in desert from hydration. Clamp reserves at zero. Each empty reserve costs its damage rate × dt in health. Remove creatures at zero health or lifespan and average survival over completed lives.
+4. Record tick duration and counts. Rendering reads state without drawing random numbers.
+
+## Longer-term design
+
+The diagrams, storage schema and protocols below describe proposed extensions.
 
 [System boundaries](#system-boundaries) · [Configuration](#configuration) · [Tick protocol](#tick-protocol) · [World and creatures](#world-and-creatures) · [Controllers and evolution](#controllers-and-evolution) · [Persistence](#persistence) · [Experiments](#experiments) · [Delivery plan](#delivery-plan)
 

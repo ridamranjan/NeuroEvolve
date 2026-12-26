@@ -4,7 +4,7 @@ AGENTS.md
 # Data files
 data/*
 
-# Local Enviornement
+# Local environment
 .venv/
 *.egg-info*
 
