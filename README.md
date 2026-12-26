@@ -45,6 +45,8 @@ The initial learning approach will evolve fixed-topology neural networks using g
 
 ## Proposed architecture
 
+See the [architecture plan](docs/ARCHITECTURE.md) for module boundaries, tick ordering, experiment design and delivery milestones.
+
 ```mermaid
 flowchart TD
     A[World and resources] --> B[Sensory observations]

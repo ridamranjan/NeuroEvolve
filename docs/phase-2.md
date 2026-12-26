@@ -77,7 +77,7 @@ Measure decision time and total tick throughput for each controller at 100, 500 
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Controller configuration examples for all three modes.
 - Observation and action reference with a worked forward pass.
 - Baseline comparison table with seeds, tick limits and units.

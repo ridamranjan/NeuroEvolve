@@ -77,7 +77,7 @@ Measure memory per creature, message volume and tick cost at several densities. 
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Memory layout, message protocol and interaction cost reference.
 - Hypotheses, metric definitions and experimental controls.
 - Matched scenario presets, replay examples and limitations.

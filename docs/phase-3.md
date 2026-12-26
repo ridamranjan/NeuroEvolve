@@ -77,7 +77,7 @@ Measure evaluations per second and generation duration. Compare independent runs
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Genome field reference and fitness formula with a worked example.
 - Small multi-generation configuration and execution instructions.
 - Generation summaries and comparison with both baselines.

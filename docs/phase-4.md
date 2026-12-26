@@ -76,7 +76,7 @@ Report checkpoint size, save and restore time, replay throughput and storage ove
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Example experiment manifest and storage schema.
 - Commands for batch execution, interruption, resume and replay.
 - Analysis instructions and a reproducible Phase 3 report.

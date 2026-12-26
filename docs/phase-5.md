@@ -77,7 +77,7 @@ Measure inference time, evaluations per second and network growth. Report evalua
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Graph genome schema and structural mutation diagrams.
 - Compatibility formula, sharing rules and reference version.
 - Matched experiment configuration and held-out comparison.

@@ -77,7 +77,7 @@ Measure the cost of weather updates and widespread disturbances. Report paired o
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Calendar units, event schema and effect precedence.
 - Static, seasonal and disturbance scenario examples.
 - Recovery definition, migration metric and paired analysis procedure.

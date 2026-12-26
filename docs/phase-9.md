@@ -78,7 +78,7 @@ Report median tick throughput, tick duration, peak memory and CPU usage where av
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Installation guide, quick start, controls and troubleshooting.
 - Benchmark methodology, measured tables and reproduction commands.
 - Example experiment, release notes, dependency notices and license status.

@@ -77,7 +77,7 @@ Benchmark mixed populations at several densities. Record encounter counts, tick 
 
 Create and maintain:
 
-- `README.md`, `ARCHITECTURE.md` and `docs/ROADMAP.md`.
+- `README.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Biome, traversal and feeding compatibility tables.
 - Trait catalogue with ranges, costs and inheritance rules.
 - Scenario configurations and population accounting examples.

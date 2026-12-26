@@ -1,0 +1,246 @@
+# NeuroEvolve architecture
+
+**Status — Phase 1 in progress.** The repository contains a Python package, a validated configuration model and configuration tests. The remaining modules outline the intended architecture. The diagrams, protocols, storage schema and milestones below describe proposed behaviour. Follow the [roadmap](ROADMAP.md) for implementation tasks.
+
+[System boundaries](#system-boundaries) · [Configuration](#configuration) · [Tick protocol](#tick-protocol) · [World and creatures](#world-and-creatures) · [Controllers and evolution](#controllers-and-evolution) · [Persistence](#persistence) · [Experiments](#experiments) · [Delivery plan](#delivery-plan)
+
+## System boundaries
+
+Run one simulation per process on a local CPU. The same engine drives visual, headless and replay sessions. Only the simulation commits changes to the world. A renderer may skip frames without skipping simulated time. A research runner may schedule many runs without sharing their mutable state.
+
+```mermaid
+flowchart TD
+    CLI["Command line or experiment runner"] --> Config["Validated configuration and seeds"]
+    Config --> Engine["Core fixed-step engine"]
+    Engine --> Sim["Simulation coordinator"]
+    Sim --> World["Terrain, spatial grid and resources"]
+    Sim --> Population["Population and biology"]
+    World --> View["Local observations"]
+    Population --> View
+    View --> Brain["Controller"]
+    Brain --> Intent["Requested actions"]
+    Intent --> Resolve["Movement and interaction resolution"]
+    Resolve --> Commit["Commit tick and emit events"]
+    Commit --> Sim
+    Commit --> Metrics["Research metrics"]
+    Commit --> Render["Read-only Pygame view"]
+    Commit --> Store["Checkpoint and event log"]
+    Metrics --> Evolution["Selection and inheritance"]
+    Evolution --> Next["Next evaluation population"]
+    Next --> Sim
+```
+
+Arrows show data flow. Python imports should stay one-way. Core defines the stepping contract. The application entry point constructs a scenario and passes it to the engine. Domain modules exchange small records through the coordinator. They should never import the application entry point.
+
+| Package under `src/neuroevolve/` | Owns | Boundary |
+| --- | --- | --- |
+| `__main__.py` | Startup, mode selection, exit status | Construct services once and report invalid settings before starting |
+| `core/` | Configuration, clock, engine and ordered events | Advance integer ticks without importing Pygame |
+| `simulation/` | Scenarios, population membership and ecosystem updates | Coordinate stages and resolve conflicting requests |
+| `world/` | Terrain, biomes, obstacles, weather, resource stocks and spatial index | Expose bounded queries and apply accepted world changes |
+| `biology/` | Creature state, genome, metabolism, health and reproduction | Compute costs and lifecycle transitions from explicit inputs |
+| `intelligence/` | Sensors, controllers, neural inference, memory and actions | Return requests from permitted observations |
+| `evolution/` | Fitness, selection, crossover, mutation and speciation | Produce offspring genomes from evaluated parents |
+| `research/` | Experiments, metrics and benchmarks | Compare runs without changing their trajectories |
+| `storage/` | Checkpoints, replay and result database | Serialize versioned records at consistent boundaries |
+| `visualization/` | Camera, controls, inspector and renderer | Read snapshots and submit commands through the engine |
+
+## Configuration
+
+The current [SimulationConfig](../src/neuroevolve/core/config.py) is a frozen, slotted dataclass. All six fields accept integers and reject booleans. The [unit tests](../tests/unit/test_config.py) exercise this boundary.
+
+| Setting | Default | Valid range | Interpretation |
+| --- | ---: | --- | --- |
+| `world_width` | 1280 | ≥ 1 | Horizontal simulation units |
+| `world_height` | 720 | ≥ 1 | Vertical simulation units |
+| `tick_rate` | 60 | ≥ 1 | Updates per simulated second |
+| `initial_population` | 100 | ≥ 0 | Creatures at initialization |
+| `initial_food` | 200 | ≥ 0 | Initial food count |
+| `seed` | 49 | ≥ 0 | Root seed for the run |
+
+### Planned startup sequence
+
+1. Merge defaults, TOML and explicit command-line overrides in that order. Reject unknown fields and identify the failing setting in each error.
+2. Validate cross-field constraints such as whether a creature fits inside the map. Bound placement attempts and identify the failing habitat if spawning is impossible.
+3. Save the resolved settings, scenario version, software revision and dependency versions. Treat a change to a world rule as a new run.
+4. Derive independent random streams for terrain, spawning, weather, decisions and evolution using stable numeric stream identifiers. Record the generator algorithm and stream mapping. Adding a display must consume no simulation draws.
+5. Generate terrain, place resources and creatures, then build the spatial index. For a resumed run restore state instead of repeating initialization.
+6. Start the selected driver. A headless run needs a finite tick or evaluation budget. Record the reason for termination, including extinction or user cancellation.
+
+## Tick protocol
+
+Use an integer tick index and a fixed duration of `1 / tick_rate` simulated seconds. At the default rate, 600 updates represent ten simulated seconds regardless of wall time. Headless execution advances as quickly as possible. Visual execution accumulates wall time, processes whole ticks and can reduce rendering frequency when behind.
+
+```mermaid
+sequenceDiagram
+    participant D as Driver
+    participant S as Simulation
+    participant W as World
+    participant C as Controllers
+    participant B as Biology
+    participant O as Observers
+    D->>S: Advance tick t with ordered commands
+    S->>W: Apply due environmental events and regeneration
+    S->>W: Query a stable view of local surroundings
+    S->>C: Deliver observations and pending messages
+    C-->>S: Action requests and pending memory updates
+    S->>W: Resolve movement and contested resources
+    W-->>S: Accepted movement and actual intake
+    S->>B: Apply costs, intake and lifecycle rules
+    B-->>S: State changes, deaths and eligible births
+    S->>S: Commit population, index and tick t+1
+    S-->>O: Publish events, metrics and snapshot
+    S-->>D: Return completion status
+```
+
+### Ordering and invariants
+
+- Collect decisions before moving any creature. A stable view can use read-only arrays or staged writes. Avoid copying the entire world for each observer.
+- Resolve collisions before feeding. Use final positions for interaction eligibility. Group claims by resource ID and apply a documented tie rule, initially ascending creature ID. Check for systematic advantages to older identifiers in experiments.
+- If two creatures each request four units from a stock of five, the first receives four and the second one. Charge and credit actual transfers. The stock ends at zero.
+- Apply deaths before births. A newborn becomes eligible to act on the following tick. Never reuse identifiers during a run. Rebuild or update the index before exposing committed state.
+- Order external commands by tick and sequence number. Pausing advances no ticks. Single-step commits exactly one tick. Pan, zoom and selection affect only the camera.
+- Stop on invalid numerical state with the run ID, tick and entity ID. Preserve the last valid checkpoint and mark the run failed.
+
+## World and creatures
+
+Use continuous positions in world units, headings in radians and speeds in units per simulated second. Keep screen coordinates in the camera. Store static terrain separately from transient environmental modifiers so a flood can expire without overwriting the underlying biome.
+
+| State | Authoritative representation | Derived data |
+| --- | --- | --- |
+| Terrain | Seeded cells, biome IDs, elevation and traversal rules | Walkable regions and render tiles |
+| Resource | ID, position, type, stock, capacity and regeneration rate | Nearby food and water candidates |
+| Creature | ID, position, heading, age, energy, hydration, health and genome reference | Local sensor vector and inspector view |
+| Genome | Version, trait values and controller parameters | Effective speed, sensory radius and inference plan |
+| Environment | Calendar, event queue, footprint and duration | Local visibility, hazard and growth modifiers |
+| Population | Living IDs, parent records, births and deaths | Counts by lineage, habitat and ecological role |
+
+### Spatial queries
+
+Map a position to a grid cell by flooring each coordinate divided by cell size. Search every cell intersecting the query bounds, then filter candidates by exact distance, obstacle geometry and visibility. Include the full movement segment when testing fast creatures against thin obstacles. Compare grid queries with exhaustive queries on small seeded maps. Measure candidate counts in crowded cells before changing the index.
+
+### Biology and ecology
+
+Start with 15 bounded traits. Each trait definition needs a unit, valid range, default, inheritance rule, affected calculation and measurable cost. Expand toward 50+ traits as those calculations gain tests. Keep inherited parameters separate from changing state such as current energy.
+
+Proposed accounting for one update, with rates expressed per simulated second and discrete costs charged once per accepted event:
+
+```text
+energy_next = clamp(energy + absorbed_food - basal_rate * dt
+                    - distance * movement_cost - event_costs, 0, capacity)
+stock_next  = min(capacity, stock + growth_rate * dt) - allocated_intake
+living_next = living + births - deaths
+```
+
+Track hydration separately. Define depletion damage, ageing and recovery in configuration. Log waste when intake exceeds capacity. Treat these as simulation assumptions to calibrate. For Phase 6, account for parental investment, carcasses, decay and trophic transfers. For Phase 7, combine temporary modifiers in a documented order and record the affected cells. Test overlapping events and restoration of the original terrain.
+
+## Controllers and evolution
+
+| Contract | Inputs | Output and constraint |
+| --- | --- | --- |
+| Observe | Local candidates, heading and internal state | Ordered, normalized values with explicit missing-target indicators |
+| Decide | Observation, private memory and controller stream | Bounded requests for turning, motion, feeding, drinking or rest |
+| Resolve | Requests, geometry and available stocks | Accepted actions and rejection reasons |
+| Evaluate | Completed episodes, budgets and raw outcomes | Fitness components and aggregate score |
+| Reproduce | Compatible parents, trait bounds and variation settings | Independent offspring genome and parent IDs |
+
+Use the same sensor and action limits for random, rule-based and NumPy controllers. Record input order, shape, activation functions and output decoding with each genome version. A changed observation layout requires an explicit migration or a new controller. Reject invalid shapes and non-finite actions before committing a tick.
+
+```mermaid
+flowchart LR
+    G["Genome population"] --> E["Evaluate on shared training seeds"]
+    E --> F["Aggregate raw outcomes"]
+    F --> S["Select parents"]
+    S --> V["Crossover and mutation"]
+    V --> G
+    F --> C["Select candidate on validation scenarios"]
+    C --> H["Frozen held-out evaluation"]
+    H --> R["Report with baselines and uncertainty"]
+```
+
+1. **Fixed topology.** Encode weights, biases and selected traits in a versioned layout. Keep elites unchanged, copy offspring arrays and measure diversity alongside fitness. Store selection settings and generation boundaries.
+2. **NEAT.** Track innovation IDs, enabled connections and node genes. Reject cycles in feedforward mode. Align genes by innovation, assign species by compatibility and reconcile integer offspring quotas with the population budget.
+3. **Ecological reproduction.** Reuse genome operators when living creatures reproduce. Keep generational evaluation and continuous reproduction as separate scenario modes to prevent replacing an ecosystem twice. Ecological roles and NEAT species have different meanings.
+4. **Social experiments.** Give each creature bounded private memory. Deliver eligible local messages on the following tick. Charge explicit costs and record sender, receiver and delivery time. Compare with memory disabled, signals disabled and shuffled signals.
+
+## Persistence
+
+Begin with local SQLite for run metadata and metrics. Consider Parquet exports for large analytical tables once measured workloads justify them. Keep generated data under the ignored `data/` directory. Commit small reproducible configurations separately.
+
+| Proposed record | Unique key | Minimum contents |
+| --- | --- | --- |
+| Run | Run ID | Manifest, seed mapping, revision, status and stop reason |
+| Episode | Run, generation, candidate, scenario, replicate | Budget, survival, consumption and fitness components |
+| Tick sample | Run, episode, tick | Population, resource stocks, births and deaths |
+| External input | Run, episode, tick, sequence | Command type and payload |
+| Lineage | Run, individual ID | Parent IDs, genome version and birth generation or tick |
+| Checkpoint | Run, episode, tick | Schema version, file location and integrity metadata |
+
+### Recovery protocol
+
+1. At a committed tick, capture the world, living population, genomes, memory, pending messages, scheduled events, ID counters, generator states and accumulated metrics. Include generation progress, innovations and species representatives when applicable.
+2. Write a temporary snapshot, validate it, publish it atomically and then register it in the results database. Keep the previous valid snapshot until registration succeeds.
+3. On restore, reject incompatible schemas with a clear diagnostic. Rebuild derived indexes and verify references before advancing. Resume from the next unprocessed input.
+4. Replay ordered commands and compare canonical state at selected ticks. Exclude frame timing, wall time and camera position. Use unique record keys to prevent double counting after restart.
+
+Target exact repeatability within a recorded software and hardware environment. Evaluate cross-platform numerical differences separately before promising identical trajectories.
+
+## Experiments
+
+Use independent training seeds as replicates. Pair competing methods on the same scenario seeds, initial populations and tick budgets. Keep validation separate from the final evaluation. Repeated ticks from a single run do not constitute independent samples.
+
+| Question | Controlled comparison | Report |
+| --- | --- | --- |
+| Does evolution improve survival? | Random, rule-based, untrained and evolved policies | Survival, resource efficiency, seed count and paired differences |
+| Does topology help? | Fixed versus evolving topology at equal evaluation counts | Held-out outcomes, enabled edges, hidden nodes and CPU time |
+| How do populations recover? | Matched worlds with and without disturbance | Habitat transitions, mortality and time to a predefined recovery threshold |
+| Does signalling affect behaviour? | Enabled, disabled and shuffled messages | Transfer frequency, group alignment, recipient outcomes and costs |
+
+Define denominators, handling of zero intake and the recovery window before collecting data. Report extinctions, failures and runs that never recover. Preserve raw observations and regenerate summaries with uncertainty across independent runs. No phase requires a positive research finding.
+
+### Performance and verification
+
+Target Windows 11, Python 3.12, an Intel Core i7-1255U and 16 GB RAM. Use the same seeded workload at 100, 500 and 1,000 creatures. Record warm-up, repeats, tick budget, CPU usage, peak memory, median throughput and tail tick latency. Measure visual and headless execution separately. Profile before adding Numba or multiprocessing.
+
+| Verification layer | Required evidence |
+| --- | --- |
+| Unit | Configuration bounds, geometry, accounting, known neural outputs and genome round trips |
+| Integration | Contested resources, extinction, birth ordering, weather overlap and delayed messages |
+| Reproducibility | Matching state for repeated seeds, visual versus headless and resumed versus continuous execution |
+| Performance | Comparable workloads, environment metadata and before/after profiles |
+| Distribution | Clean installation outside the checkout, offline demo and reproducible headless example |
+
+## Delivery plan
+
+Each phase extends the previous verified milestone. Retain earlier scenarios as regression fixtures.
+
+| Phase | Main dependency and work | Exit evidence |
+| --- | --- | --- |
+| [1. Foundation](phase-1.md) | Validated settings → clock → world queries → biology → visual and headless drivers | Seeded resource interactions, rendering independence and baseline measurements |
+| [2. Controllers](phase-2.md) | Stable observation and action layout | Three controllers evaluated under matched conditions |
+| [3. Evolution](phase-3.md) | Reversible network encoding and trait costs | Reproducible generations, ancestry and baseline comparison |
+| [4. Experiments](phase-4.md) | Serializable state and run manifests | Interrupted run matches continuous execution and results regenerate reports |
+| [5. NEAT](phase-5.md) | Versioned genomes and matched evaluation budgets | Valid graph mutations and held-out comparison |
+| [6. Ecosystems](phase-6.md) | Spatial rules, trait costs and inheritance | Habitat, energy, births and deaths reconcile across populations |
+| [7. Environment](phase-7.md) | Restorable event queue and regional state | Paired disturbance experiments and repeatable recovery measurements |
+| [8. Social behaviour](phase-8.md) | Private state and delayed local messages | Controlled experiments isolate memory and signal effects |
+| [9. Release](phase-9.md) | Regression scenarios and measured profiles | Clean install, demo, documented results and license decision |
+
+### First implementation sequence
+
+1. Extend configuration loading and test precedence, invalid inputs and empty populations.
+2. Build a headless clock and a minimal seeded scenario. Test that stepping once and running one tick agree.
+3. Add a bounded map, spatial queries and one renewable resource. Verify conservation with two competing creatures.
+4. Add metabolism, hydration and death, then run both baseline controllers. Record deterministic state at selected ticks.
+5. Attach Pygame-ce to snapshots and verify that pausing, inspecting and changing speed leave simulated outcomes unchanged.
+6. Capture the Phase 1 benchmark matrix and document limitations before expanding the controller interface.
+
+### Decisions to revisit
+
+| Decision | Initial choice | Revisit when |
+| --- | --- | --- |
+| Conflict fairness | Stable ID ordering | Outcomes correlate with ID after controlling for location and age |
+| Spatial structure | Uniform grid | Dense-cell candidate counts dominate measured tick time |
+| State layout | Clear domain records and NumPy inference | Profiling identifies object traversal or copying as a bottleneck |
+| Storage | SQLite plus versioned snapshots | Batch analysis or write contention limits throughput |
+| Advanced learning | Keep lifetime learning optional | Evolution baselines and held-out evaluation are reproducible |

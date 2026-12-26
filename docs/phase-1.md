@@ -98,8 +98,8 @@ Create and maintain:
 
 - `README.md`
 - `AGENTS.md`
-- `ARCHITECTURE.md`
-- `ROADMAP.md`
+- `docs/ARCHITECTURE.md`
+- `docs/ROADMAP.md`
 - `pyproject.toml`
 - `.gitignore`
 - Default configuration file
