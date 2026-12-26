@@ -1,0 +1,14 @@
+# Local Agent instruction
+AGENTS.md
+
+# Data files
+data/*
+
+# Local Enviornement
+.venv/
+
+# Cache
+.ruff_cache/
+
+# Local playground
+playground.py
