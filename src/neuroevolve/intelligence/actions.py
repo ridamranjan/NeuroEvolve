@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from math import isfinite
 from typing import NamedTuple
 
@@ -10,6 +11,17 @@ class Action(NamedTuple):
     eat: bool = False
     drink: bool = False
     rest: float = 0.0
+
+    @classmethod
+    def from_outputs(cls, outputs: Iterable[float]) -> "Action":
+        turn, move, eat, drink, rest = outputs
+        return cls(
+            float(turn),
+            max(0.0, float(move)),
+            bool(eat > 0),
+            bool(drink > 0),
+            max(0.0, float(rest)),
+        )
 
     @property
     def resting(self) -> bool:

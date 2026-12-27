@@ -93,6 +93,43 @@ A single SQLite transaction stores each boundary and its results. Failed writes 
 
 The [example batch](README.md#phase-4-experiments) ran under Windows, Python 3.12.10 and NumPy 2.5.5. Replay with database verification measured 12,380, 13,374 and 12,574 ticks/s for seeds 42–44. Median compressed state size was 39,893 bytes over five saves at ticks 414–418 of seed 42. Median transactional save and restore times were 14.09 ms and 15.12 ms. The three-run database occupied 1,077,248 bytes. Retained checkpoint blobs accounted for 365,524 bytes. Generation and trial JSON accounted for 521,819 bytes. The remaining 189,905 bytes include manifests, checksums, indexes and SQLite page overhead. These measurements depend on the machine and workload.
 
+## Feedforward graph evolution
+
+An optional `[neat]` table in the experiment manifest selects structural evolution. Without it, the Phase 4 manifest and checkpoint formats remain unchanged. The [reference configuration guide for NEAT-Python 1.1.0](https://neat-python.readthedocs.io/en/latest/config_file.html) describes compatibility, stagnation and reproduction settings. NeuroEvolve implements its own operators. NEAT-Python is a design reference only. The local rules below define the numerical behaviour. No external NEAT package is required.
+
+### Genome and mutations
+
+Graph format 1 stores a sorted node ID list and connection records with innovation ID, source, target, weight in [-5, 5] and enabled flag. Nodes 0–12 follow the existing observation order, 13–17 follow the action order and IDs from 18 are hidden. Founders connect all inputs to all outputs with 65 normally sampled weights of standard deviation 1/sqrt(13). Both matched arms use tanh, no bias and scenario-sampled physical traits held identical across candidates. The fixed arm uses the configured hidden layer and the graph arm starts without one.
+
+```mermaid
+flowchart LR
+    subgraph Before
+        A[Source] -->|weight w| B[Target]
+    end
+    subgraph Split
+        C[Source] -. disabled w .-> D[Target]
+        C -->|1| H[New hidden node]
+        H -->|w| D
+    end
+    subgraph Addition
+        E[Another source] -->|new weight| F[Existing target]
+    end
+```
+
+A run-wide registry reuses innovation numbers by ordered endpoint pair. Splitting the same innovation reuses a hidden ID across lineages. A split disables the original gene. Tanh on the inserted node can change the response. New links use uniform weights in [-1, 1]. Duplicate pairs, self-links, incoming links to inputs, outgoing links from outputs and cycles are rejected. Disabled edges participate in cycle checks so later reactivation remains safe. Only enabled weights contribute to the compiled topological evaluation, summed in innovation order. Neural inference has no access to fitness, species or world objects.
+
+Crossover aligns by innovation. Choose matching weights with equal probability. If either parent disabled the gene, disable it with probability 0.75. Only the fitter parent supplies unmatched genes and the node set, with lower ID breaking a tie. Each weight independently uses the Phase 3 Gaussian mutation settings, followed by independent split and addition attempts. The defaults for split and addition are 0.25 and 0.30. The matched experiment uses 0.35 and 0.40.
+
+### Compatibility and reproduction
+
+Distance is (E + D) / N + 0.4 × W. E counts unmatched innovation IDs beyond the smaller maximum ID, D counts other unmatched IDs and W is mean absolute matching weight difference, zero without matches. Disabled genes count. N is the larger edge count, replaced by 1 below 20. For innovation sets {0, 1} and {0, 2} with a 0.5 difference on gene 0, E = D = 1 and distance is 2.2. They group together at threshold 2.2 and separate at 2.19.
+
+Assign candidates in ID order to the nearest representative within the inclusive threshold (default 0.16), preferring lower species IDs on ties. Create a new group when none qualifies. Each group's best member represents it next generation. Empty groups disappear. Genetic species have no ecological role. A group without a fitness record improvement for five generations (three in the example) receives no quota unless it owns the global leader.
+
+Reserve the configured global elites from eligible groups. Each member contributes fitness divided by species size, so a group's summed contribution equals its mean fitness. Divide remaining slots proportionally, equally if all contributions vanish. Round down and give spare slots to largest fractional remainders, breaking ties by species ID. Select the first parent by tournament and an optional distinct second parent uniformly within the same group. Final generation quotas are zero because reproduction stops.
+
+Snapshots include innovations, splits, next species ID, representatives, ages, best scores, stagnation counts, quotas, cohort genomes, parentage, champion and random streams. Generation summaries retain species membership, survival outcomes, hidden counts and enabled edge counts. Dense-vector diversity is unavailable for graphs. Recurrent links, lifetime learning and evolving physical traits alongside the graph are outside this implementation.
+
 ## Longer-term design
 
 The diagrams, storage schema and protocols below describe proposed extensions.

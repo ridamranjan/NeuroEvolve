@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 4 supports restartable evolution experiments, deterministic replay and paired controller comparisons from saved observations.
+> Phase 5 compares evolving feedforward graphs with fixed networks under matched evaluation budgets.
 
 ## Overview
 
@@ -87,7 +87,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 2** - Compare controllers
 - [x] **Phase 3** - Evolve fixed networks and traits
 - [x] **Phase 4** - Make experiments repeatable
-- [ ] **Phase 5** - Evolve network topology
+- [x] **Phase 5** - Evolve network topology
 - [ ] **Phase 6** - Diversify the ecosystem
 - [ ] **Phase 7** - Introduce environmental change
 - [ ] **Phase 8** - Investigate social behaviour
@@ -124,6 +124,42 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
+
+### Phase 5 topology evolution
+
+Run from the repository root in the activated environment. Choose a new folder for the first command. It writes two SQLite databases and a comparison JSON file.
+
+```powershell
+python -m neuroevolve.research.topology data/phase-5/example
+python -m neuroevolve experiment report data/phase-5/example/neat.sqlite --output data/phase-5/example/neat.md
+python -m neuroevolve experiment replay data/phase-5/example/neat.sqlite
+python -m neuroevolve --graph-db data/phase-5/example/neat.sqlite --evolution-seed 42
+```
+
+The viewer loads the selected graph on the first held-out map. Use `--seed 32` for another map or `--headless --ticks 1200` for a JSON summary. With multiple creatures the viewer shares the same winner across them. Training still evaluates candidates individually.
+
+For a resumable graph-only experiment use the Phase 4 batch and resume commands with [phase5-neat.toml](experiments/phase5-neat.toml). A separate [fixed manifest](experiments/phase5-fixed.toml) uses the same [configuration](configs/phase5.toml). The comparison command times fresh batches only. Use the experiment commands to resume an interrupted arm and report its results separately.
+
+#### Matched measurements
+
+Local Windows CPU measurements, Python 3.12.10 and NumPy 2.5.5. Each method used three independent evolution seeds. Per seed, ten candidates × four generations × two training maps gave 80 training evaluations. Validation and testing added 6 and 9 evaluations across neural, random and rule-based controllers. Every trial used one creature and a limit of 1,200 ticks at 10 Hz. Training maps were 11 and 12, validation maps 21 and 22 and held-out maps 31–33. Selection used training results only.
+
+| Seed | Fixed survival (s) | Graph survival (s) | Fixed fitness | Graph fitness | Graph winner hidden / enabled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 72.63 | 73.77 | 0.6053 | 0.6316 | 1 / 67 |
+| 43 | 77.30 | 87.60 | 0.6827 | 0.7331 | 1 / 67 |
+| 44 | 81.47 | 69.87 | 0.7066 | 0.5822 | 1 / 66 |
+
+The paired mean survival difference (graph minus fixed) was -0.056 seconds with a 6.35-second standard error across three seeds. This small experiment shows no clear survival advantage. Fixed winners had 16 hidden nodes and 288 weights. Graph populations started with 65 links and no hidden nodes. By generation 3 they averaged 1.2 hidden nodes and 66.5 enabled links, with three genetic species per run.
+
+| Method | Total evaluations | CPU seconds | Wall seconds | Evaluations/s | Mean decision (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 285 | 8.52 | 8.80 | 32.40 | 9.16 |
+| Graph | 285 | 7.47 | 7.86 | 36.27 | 7.35 |
+
+Batch timing includes persistence and all baseline trials. Decision time averages 5,000 calls per selected network on one observation per seed, excluding sensing and compilation. The models differ in size and execution backend. These timings do not isolate the cost of topology evolution.
+
+See the [graph schema and genetic operators](ARCHITECTURE.md#feedforward-graph-evolution). Run `python -m pytest -q` for structural, replay and regression checks. Both methods use the same action mapping. There are no survival rules or rewards for specific movement patterns in either neural policy.
 
 ### Phase 4 experiments
 

@@ -52,11 +52,4 @@ class NeuralController:
         return np.tanh(logits)
 
     def decide(self, view: Observation, rng: Random) -> Action:
-        turn, move, eat, drink, rest = self.forward(view)
-        return Action(
-            float(turn),
-            max(0.0, float(move)),
-            bool(eat > 0),
-            bool(drink > 0),
-            max(0.0, float(rest)),
-        )
+        return Action.from_outputs(self.forward(view))

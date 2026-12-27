@@ -8,6 +8,7 @@ from random import Random
 
 from neuroevolve.evolution.genome import Chromosome, Layout
 from neuroevolve.evolution.selection import Candidate
+from neuroevolve.evolution.speciation import Individual
 from neuroevolve.intelligence.actions import Action, Decision
 from neuroevolve.intelligence.sensors import Observation
 from neuroevolve.research.manifest import VERSION, Manifest, digest, encode
@@ -31,6 +32,8 @@ def snapshot(s: Session) -> dict:
         "champion": asdict(s.champion) if s.champion else None,
         "trial": None,
     }
+    if s.population:
+        data["population"] = s.population.record()
     e = s.engine
     if e is not None:
         m = asdict(e.metrics)
@@ -67,7 +70,12 @@ def restore(manifest: Manifest, blob: bytes, checksum: str) -> Session:
         s = Session(manifest)
         layout = Layout.from_config(s.config)
 
-        def candidate(row: dict) -> Candidate:
+        if s.population:
+            s.population.restore(data["population"])
+
+        def candidate(row: dict) -> Candidate | Individual:
+            if s.population:
+                return Individual.load(row)
             chromosome = Chromosome(layout, tuple(row["genome"]["genes"]))
             return Candidate(row["id"], chromosome, tuple(row["parents"]), row["elite"])
 

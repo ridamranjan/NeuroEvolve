@@ -8,6 +8,8 @@ from neuroevolve.core.engine import Engine
 from neuroevolve.evolution.fitness import Outcome
 from neuroevolve.evolution.genome import Chromosome
 from neuroevolve.evolution.selection import Candidate
+from neuroevolve.evolution.speciation import Individual, Population
+from neuroevolve.intelligence.graph import GraphController
 from neuroevolve.research.evolution import finish_generation, inherited, outcome, summarize
 from neuroevolve.research.manifest import MODES, Manifest
 
@@ -19,11 +21,18 @@ class Session:
         self.settings = self.config.evolution
         root = Random(self.settings.seed)
         init, self.selection, self.mutation = (Random(root.getrandbits(128)) for _ in range(3))
-        self.cohort = [
-            Candidate(i, Chromosome.sample(self.config, init))
-            for i in range(self.settings.population)
-        ]
-        self.champion: Candidate | None = None
+        self.population = Population(manifest.neat) if manifest.neat else None
+        if self.population:
+            self.cohort = [
+                Individual(i, self.population.innovations.minimal(init))
+                for i in range(self.settings.population)
+            ]
+        else:
+            self.cohort = [
+                Candidate(i, Chromosome.sample(self.config, init))
+                for i in range(self.settings.population)
+            ]
+        self.champion: Candidate | Individual | None = None
         self.best = -1.0
         self.history: list[dict] = []
         self.rows: list[dict] = []
@@ -40,7 +49,7 @@ class Session:
             "test": self.settings.test_seeds,
         }[self.phase]
 
-    def trial(self) -> tuple[Candidate, str, int]:
+    def trial(self) -> tuple[Candidate | Individual, str, int]:
         pos, offset = divmod(self.index, len(self.seeds))
         if self.phase == "train":
             return self.cohort[pos], "neural", self.seeds[offset]
@@ -49,7 +58,10 @@ class Session:
 
     def start_trial(self) -> Engine:
         candidate, mode, seed = self.trial()
-        config, network = inherited(self.config, candidate.genome)
+        if isinstance(candidate, Individual):
+            config, network = self.config, GraphController(candidate.genome)
+        else:
+            config, network = inherited(self.config, candidate.genome)
         scenario = replace(
             config,
             seed=seed,
@@ -99,9 +111,14 @@ class Session:
             c.id: summarize([Outcome(**r["outcome"]) for r in rows[i * n : (i + 1) * n]])
             for i, c in enumerate(self.cohort)
         }
-        summary, self.cohort, leader = finish_generation(
-            self.config, len(self.history), self.cohort, scores, self.selection, self.mutation
-        )
+        if self.population:
+            summary, self.cohort, leader = self.population.finish(
+                self.cohort, scores, len(self.history), self.settings, self.selection, self.mutation
+            )
+        else:
+            summary, self.cohort, leader = finish_generation(
+                self.config, len(self.history), self.cohort, scores, self.selection, self.mutation
+            )
         self.history.append(summary)
         if summary["best"] > self.best:
             self.champion = leader

@@ -35,6 +35,7 @@ def report(db: Connection, path: Path) -> None:
         "| Seed | Controller | Survival (s) | Efficiency | Fitness |",
         "| --- | --- | --- | --- | --- |",
     ]
+    growth = []
     missing = []
     # Early version 1 databases recorded outcomes before timing was added.
     has_timing = db.execute("SELECT 1 FROM sqlite_master WHERE name='durations'").fetchone()
@@ -81,11 +82,20 @@ def report(db: Connection, path: Path) -> None:
                 db.execute("SELECT generation,seconds FROM durations WHERE run=?", (run,))
             )
         for g in generations:
+            if "species" in g:
+                sizes = ", ".join(
+                    f"{r['id']} ({r['size']}, {r['age']}, {r['quota']})" for r in g["species"]
+                )
+                growth.append(
+                    f"| {seed} | {g['generation']} | {g['hidden']:.2f} | "
+                    f"{g['enabled']:.2f} | {sizes} |"
+                )
             seconds = durations.get(g["generation"])
             timing = f"{seconds:.3f} | {g['evaluations'] / seconds:.2f}" if seconds else "n/a | n/a"
+            diversity = format(g["diversity"], ".5f") if "diversity" in g else "n/a"
             lines.append(
                 f"| {seed} | {g['generation']} | {g['best']:.5f} | {g['median']:.5f} | "
-                f"{g['diversity']:.5f} | {g['evaluations']} | {timing} |"
+                f"{diversity} | {g['evaluations']} | {timing} |"
             )
         for mode, row in scores.items():
             comparisons.append(
@@ -94,6 +104,15 @@ def report(db: Connection, path: Path) -> None:
             )
         for (mode, key), values in diffs.items():
             values.append(scores["neural"][key] - scores[mode][key])
+    if growth:
+        lines += [
+            "",
+            "## Topology",
+            "",
+            "| Seed | Generation | Mean hidden | Mean enabled | Species ID (size, age, quota) |",
+            "| --- | --- | --- | --- | --- |",
+            *growth,
+        ]
     lines += comparisons + [
         "",
         "## Paired differences",

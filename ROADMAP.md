@@ -36,7 +36,9 @@ See [experiment commands and results](README.md#phase-4-experiments) and the [st
 
 **Done when** a resumed run matches an uninterrupted run, replay reproduces recorded state at selected ticks and saved results regenerate the Phase 3 comparison with uncertainty estimates.
 
-## 5. Evolve network topology
+## 5. Evolve network topology (complete)
+
+See [matched measurements](README.md#matched-measurements) and [graph evolution](ARCHITECTURE.md#feedforward-graph-evolution).
 
 Introduce NEAT structural mutations, compatibility distance and speciation. Track network size and species membership. Use NEAT-Python as a reference.
 

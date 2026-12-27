@@ -1,0 +1,18 @@
+[simulation]
+initial_population = 1
+tick_rate = 10
+
+[controller]
+mode = "neural"
+hidden = [16]
+activation = "tanh"
+bias = false
+
+[evolution]
+population = 10
+generations = 4
+ticks = 1200
+train_seeds = [11, 12]
+test_seeds = [31, 32, 33]
+traits = []
+vision_cost = 0.002

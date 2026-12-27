@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> None:
     group.add_argument(
         "--champion", type=Path, help="Load selected controller from an evolution report"
     )
+    group.add_argument("--graph-db", type=Path, help="View a saved NEAT winner")
     parser.add_argument("--evolution-seed", type=int)
     args = parser.parse_args(argv)
     if args.ticks is not None and args.ticks < 0:
@@ -44,9 +45,22 @@ def main(argv: list[str] | None = None) -> None:
 
             if args.compare or args.controller or args.weight_seed is not None:
                 parser.error("Evolution and champion use their own controller parameters")
-        if args.evolution_seed is not None:
+        network = None
+        if args.graph_db:
+            import sqlite3
+
+            from neuroevolve.research.topology import load_winner
+
+            if args.config or args.controller or args.weight_seed is not None or args.compare:
+                parser.error("Graph winners use the database settings")
+            try:
+                winner = load_winner(args.graph_db, args.evolution_seed)
+            except sqlite3.Error as exc:
+                parser.error(str(exc))
+            config, network = winner.config, winner.controller
+        if args.evolution_seed is not None and not args.graph_db:
             if not args.evolve:
-                parser.error("--evolution-seed requires --evolve")
+                parser.error("--evolution-seed requires --evolve or --graph-db")
             config = replace(config, evolution=replace(config.evolution, seed=args.evolution_seed))
         if args.evolve:
             if args.seed is not None or args.population is not None or args.ticks is not None:
@@ -65,7 +79,6 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.ticks is None:
             args.ticks = 600
-        network = None
         if args.champion:
             saved = json.loads(args.champion.read_text(encoding="utf8"))
             if not isinstance(saved, dict):

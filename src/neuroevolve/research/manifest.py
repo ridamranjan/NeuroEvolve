@@ -11,6 +11,7 @@ import numpy as np
 
 from neuroevolve.core.config import ControllerConfig, SimulationConfig
 from neuroevolve.evolution.settings import EvolutionConfig
+from neuroevolve.evolution.speciation import NeatConfig
 
 VERSION = 1
 SOFTWARE = {
@@ -43,9 +44,14 @@ class Manifest:
     validation: tuple[int, ...]
     interval: int
     inputs: tuple[Input, ...] = ()
+    neat: NeatConfig | None = None
 
     def __post_init__(self) -> None:
         e = self.config.evolution
+        if self.neat and (
+            e.traits or self.config.controller.bias or self.config.controller.activation != "tanh"
+        ):
+            raise ValueError("NEAT requires traits = [], bias = false and tanh")
         if type(self.interval) is not int or self.interval < 1:
             raise ValueError("interval must be a positive tick count")
         if not self.validation or any(type(s) is not int or s < 0 for s in self.validation):
@@ -67,6 +73,7 @@ class Manifest:
     def record(self) -> dict:
         c = self.config
         return {
+            **({"neat": asdict(self.neat)} if self.neat else {}),
             "software": SOFTWARE,
             "modes": MODES,
             "simulation": {
@@ -101,6 +108,7 @@ class Manifest:
             tuple(record["validation"]),
             record["interval"],
             tuple(Input(**i) for i in record["inputs"]),
+            NeatConfig(**record["neat"]) if "neat" in record else None,
         )
         if result.id != digest(record):
             raise ValueError("Invalid run manifest")
@@ -109,7 +117,7 @@ class Manifest:
 
 def expand(path: Path) -> list[Manifest]:
     doc = tomllib.loads(path.read_text(encoding="utf8"))
-    if set(doc) - {"experiment", "inputs"} or not isinstance(doc.get("experiment"), dict):
+    if set(doc) - {"experiment", "inputs", "neat"} or not isinstance(doc.get("experiment"), dict):
         raise ValueError("Expected [experiment] and optional [[inputs]]")
     spec = doc["experiment"]
     if (
@@ -136,6 +144,7 @@ def expand(path: Path) -> list[Manifest]:
             tuple(spec["validation"]),
             spec["interval"],
             events,
+            NeatConfig(**doc["neat"]) if "neat" in doc else None,
         )
         for s in seeds
     ]
