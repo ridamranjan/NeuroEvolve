@@ -23,8 +23,10 @@ main(["demo"])
 
 
 def verify() -> None:
-    root = Path("data/phase-9").resolve()
+    root = Path("data/phase-10").resolve()
     (wheel,) = (root / "dist").glob("neuroevolve-*.whl")
+    from neuroevolve.research.provenance import SOFTWARE
+
     with ZipFile(wheel) as archive:
         assets = {"phase6-mixed.toml", "phase9-demo.toml", "phase9-weather.toml", "RELEASE.md"}
         expected = {f"neuroevolve-0.1.0.data/data/share/neuroevolve/{n}" for n in assets}
@@ -69,6 +71,19 @@ def verify() -> None:
             wheel,
         )
         run(python, "-I", "-m", "pip", "check")
+        env["PATH"] = str(scripts)
+        metadata = json.loads(
+            run(
+                python,
+                "-I",
+                "-c",
+                "import json; from neuroevolve.research.provenance import execution; "
+                "print(json.dumps(execution()))",
+            )
+        )
+        assert metadata["revision"] is None and metadata["dirty"] is None
+        for key in ("neuroevolve", "source", "protocol", "python"):
+            assert metadata["software"][key] == SOFTWARE[key]
         assert json.loads(run(python, "-I", "-c", VISUAL))["ticks"] == 1
         run(cli, "demo", "--headless", "--ticks", "35", "--checkpoint", "state.bin")
         run(
@@ -94,6 +109,17 @@ def verify() -> None:
         run(cli, "social", "pair", "--ticks", "20", "--seeds", "49", "50", "--output", "pair.json")
         pair = json.loads((cwd / "pair.json").read_bytes())
         assert len(pair["runs"]) == 2 and len(pair["runs"][0]) == 6
+        (cwd / "tiny.toml").write_text(
+            "[simulation]\ninitial_population=1\n[evolution]\nticks=4\ngenerations=2\n"
+        )
+        (cwd / "plan.toml").write_text(
+            '[experiment]\nversion=1\nconfig="tiny.toml"\nseeds=[42]\nvalidation=[20]\ninterval=10\n'
+        )
+        run(cli, "experiment", "batch", "test.db", "--manifest", "plan.toml", "--stop-after", "5")
+        run(cli, "experiment", "resume", "test.db")
+        run(cli, "experiment", "replay", "test.db")
+        run(cli, "experiment", "report", "test.db", "--output", "verified.md")
+        assert "VERIFIED" in (cwd / "verified.md").read_text(encoding="utf8")
         print("Isolated wheel, SDL demo, checkpoint, reference and paired report passed.")
 
 

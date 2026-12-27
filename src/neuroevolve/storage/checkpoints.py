@@ -11,14 +11,16 @@ from neuroevolve.evolution.selection import Candidate
 from neuroevolve.evolution.speciation import Individual
 from neuroevolve.intelligence.actions import Action, Decision
 from neuroevolve.intelligence.sensors import Observation
-from neuroevolve.research.manifest import VERSION, Manifest, digest, encode
+from neuroevolve.research.manifest import Manifest, digest, encode
 from neuroevolve.research.metrics import Metrics
 from neuroevolve.research.session import Session
+
+CHECKPOINT_FORMAT = 1
 
 
 def snapshot(s: Session) -> dict:
     data = {
-        "version": VERSION,
+        "version": CHECKPOINT_FORMAT,
         "run": s.manifest.id,
         "tick": s.tick,
         "phase": s.phase,
@@ -65,7 +67,11 @@ def restore_rng(rng: Random, state: list) -> None:
 def restore(manifest: Manifest, blob: bytes, checksum: str) -> Session:
     try:
         data = json.loads(zlib.decompress(blob))
-        if digest(data) != checksum or data["version"] != VERSION or data["run"] != manifest.id:
+        if (
+            digest(data) != checksum
+            or data["version"] != CHECKPOINT_FORMAT
+            or data["run"] != manifest.id
+        ):
             raise ValueError("Checkpoint integrity or version mismatch")
         s = Session(manifest)
         layout = Layout.from_config(s.config)

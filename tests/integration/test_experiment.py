@@ -133,9 +133,10 @@ def test_incomplete_report(tmp_path, manifest):
         assert "failed" in path.read_text(encoding="utf8")
         assert "| survival_seconds | 1 |" in path.read_text(encoding="utf8")
         db.execute("DELETE FROM trials WHERE phase='test'")
-        report(db, path)
-        assert "incomplete observations" in path.read_text(encoding="utf8")
-        assert "| survival_seconds | 0 |" in path.read_text(encoding="utf8")
+        previous = path.read_bytes()
+        with pytest.raises(ValueError, match="trial"):
+            report(db, path)
+        assert path.read_bytes() == previous
 
 
 def test_invalid_database(tmp_path):
@@ -171,3 +172,65 @@ def test_report_without_legacy_timings(tmp_path, manifest):
         text = path.read_text(encoding="utf8")
         assert "| n/a | n/a |" in text
         assert "| survival_seconds | 1 |" in text
+
+
+@pytest.mark.parametrize("unverified", [False, True])
+def test_altered_fitness(tmp_path, manifest, unverified):
+    from neuroevolve.__main__ import main
+
+    dbpath = tmp_path / "audit.db"
+    path = tmp_path / "report.md"
+    with closing(connect(dbpath, [manifest])) as db:
+        assert not batch(db)
+        report(db, path, unverified=unverified)
+        for target in (path, path.with_suffix(".svg")):
+            assert ("UNVERIFIED" if unverified else "VERIFIED") in target.read_text(encoding="utf8")
+        before = [p.read_bytes() for p in (path, path.with_suffix(".svg"))]
+        db.execute("""UPDATE trials SET outcome=json_set(outcome,'$.fitness',999)
+                    WHERE phase='test' AND mode='neural'""")
+        db.commit()
+        with pytest.raises(ValueError, match="fitness"):
+            replay(db, manifest.id)
+    with pytest.raises(SystemExit, match="2"):
+        main(
+            ["experiment", "report", str(dbpath), "--output", str(path)]
+            + (["--unverified"] if unverified else [])
+        )
+    assert [p.read_bytes() for p in (path, path.with_suffix(".svg"))] == before
+
+
+def test_status_only_and_divergence(tmp_path, manifest):
+    path = tmp_path / "stats.md"
+    with closing(connect(tmp_path / "trial.db", [manifest])) as db:
+        report(db, path)
+        assert "Included 0/1" in path.read_text(encoding="utf8")
+        assert "Paired differences" not in path.read_text(encoding="utf8")
+        assert not path.with_suffix(".svg").exists()
+        assert not batch(db)
+        db.execute("UPDATE points SET checksum='bad' WHERE tick=17")
+        with pytest.raises(ValueError, match="17"):
+            report(db, path)
+        report(db, path, unverified=True)
+        assert "UNVERIFIED" in path.with_suffix(".svg").read_text(encoding="utf8")
+
+
+def test_write_failure(tmp_path, manifest, monkeypatch):
+    import os
+
+    old = os.replace
+    path = tmp_path / "out.md"
+    svg = path.with_suffix(".svg")
+    path.write_text("prior")
+    svg.write_text("chart")
+
+    def fail(src, dest):
+        if dest == path:
+            raise OSError("denied")
+        old(src, dest)
+
+    monkeypatch.setattr(os, "replace", fail)
+    with closing(connect(tmp_path / "run.db", [manifest])) as db:
+        assert not batch(db)
+        with pytest.raises(OSError):
+            report(db, path)
+    assert path.read_text() == "prior" and svg.read_text() == "chart"

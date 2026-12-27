@@ -158,14 +158,7 @@ def evolve(config: SimulationConfig) -> dict:
         for mode in ("neural", "random", "rule")
     }
     return {
-        "settings": asdict(settings),
-        "simulation": {
-            f.name: getattr(config, f.name)
-            for f in fields(config)
-            if f.name not in ("controller", "traits", "evolution")
-        },
-        "controller": asdict(config.controller),
-        "traits": dict(config.traits),
+        **settings_record(config),
         "champion_id": champion.id,
         "champion": asdict(champion.genome),
         "history": history,
@@ -189,3 +182,84 @@ def read_champion(config: SimulationConfig, report: dict) -> Chromosome:
     if not isinstance(saved.get("genes"), (list, tuple)):
         raise TypeError("Missing champion genes")
     return Chromosome(layout, tuple(saved["genes"]))
+
+
+def settings_record(config: SimulationConfig) -> dict:
+    return {
+        "simulation": {
+            f.name: getattr(config, f.name)
+            for f in fields(config)
+            if f.name not in ("controller", "traits", "evolution")
+        },
+        "controller": asdict(config.controller),
+        "traits": dict(config.traits),
+        "settings": asdict(config.evolution),
+    }
+
+
+def champion_session(
+    saved: dict,
+    override: SimulationConfig | None,
+    seed: int | None,
+    population: int | None,
+    ticks: int | None,
+    allow: bool,
+) -> tuple[SimulationConfig, Controller, dict]:
+    """Recover the actual single-animal test conditions before applying explicit overrides."""
+    original = None
+    if {"simulation", "controller", "traits", "settings"} <= saved.keys():
+        original = SimulationConfig.from_document(
+            {
+                "evolution": saved["settings"],
+                **{k: saved[k] for k in ("simulation", "controller", "traits")},
+            }
+        )
+        if any(set(saved[k]) != set(v) for k, v in settings_record(original).items()):
+            original = None
+    if original is None and override is None:
+        raise ValueError("Original conditions unknown. Supply a compatible --config")
+    base = original or override
+    genome = read_champion(base, saved)
+    chosen = override or base
+    # Evaluation always used one individual even when the training preset had a larger default.
+    count = 1
+    if override and original and override.initial_population != original.initial_population:
+        count = override.initial_population
+    if population is not None:
+        count = population
+    maps = base.evolution.test_seeds
+    selected = maps[0] if seed is None else seed
+    duration = base.evolution.ticks if ticks is None else ticks
+    config, net = inherited(replace(chosen, initial_population=count, seed=selected), genome)
+    before = settings_record(
+        inherited(replace(base, initial_population=1, seed=maps[0]), genome)[0]
+    )
+    after = settings_record(config)
+    changes = {
+        f"{section}.{key}": [before[section].get(key), after[section].get(key)]
+        for section in before
+        for key in sorted(before[section].keys() | after[section].keys())
+        if (section, key) != ("simulation", "seed")
+        and before[section].get(key) != after[section].get(key)
+    }
+    if changes and not allow:
+        raise ValueError(f"Changed conditions {changes}. Use --allow-environment-change")
+    label = "reproduction"
+    if changes or original is None or selected not in maps or duration > base.evolution.ticks:
+        label = "evaluation"
+    elif duration < base.evolution.ticks:
+        label = "preview"
+    return (
+        config,
+        net,
+        {
+            "kind": label,
+            "preview": duration < base.evolution.ticks,
+            "original": before if original else None,
+            "conditions": "known" if original else "unknown",
+            "effective": after,
+            "changes": changes,
+            "selected_seed": selected,
+            "duration_ticks": duration,
+        },
+    )

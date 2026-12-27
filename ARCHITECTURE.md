@@ -77,10 +77,32 @@ food = 0
 available = true
 ```
 
-### SQLite schema version 1
+### Compatibility boundaries
+
+Application metadata supplies the package version. TOML input format 1 resolves to stored
+manifest format 2. Protocol 1 and checkpoint format 1 retain Phase 9 tick semantics and
+state encoding. SQLite schema 2 governs storage. Markdown and SVG report format 2 describes
+verification and inclusion. These numbers evolve independently.
+
+The implementation fingerprint hashes sorted package-relative POSIX paths and UTF-8 text
+of all Python modules under neuroevolve with normalized newlines and length prefixes.
+Caches, metadata, configuration files and host paths are excluded. Resolved simulation
+settings, seed partitions and ordered inputs are separately covered by the manifest.
+Exact Python, NumPy, application, protocol and source values gate execution. Legacy
+records omit format and source in their canonical encoding. They require matching known
+versions and disclose unknown source history. Inspection and exploratory reporting can
+read supported records with execution mismatches.
+
+UTC time, OS, machine architecture, checkout revision and working-tree status live outside
+run identities. Unavailable Git fields are null. New databases record origin separately
+from later batch executions. Replay JSON and reports identify the verifier without
+writing to SQLite. A migrated database cannot retroactively establish its origin.
+
+### SQLite schema version 2
 
 | Table | Key | Stored values |
 | --- | --- | --- |
+| executions | id | Origin or batch execution metadata, separate from deterministic state |
 | runs | id | Resolved manifest, pending/running/paused/failed/complete status and error |
 | points | run, tick | SHA-256 state digest and compressed JSON for the first and latest boundaries |
 | generations | run, generation | Best, median, diversity, trait ranges, lineage, genomes and raw training outcomes |
@@ -88,6 +110,23 @@ available = true
 | trials | run, phase, candidate, mode, seed | Survival seconds, intake, potential refill, efficiency, distance, counts and fitness |
 
 A single SQLite transaction stores each boundary and its results. Failed writes roll back together. The prior committed snapshot survives a failed transaction. Resume restores the latest state, validating checksums and reconstructed fields. Replay begins at the initial checkpoint, compares every recorded digest and checks generation and trial rows. Missing or failed runs are excluded from paired estimates and listed in the report. One replicate has no estimable standard error. The database retains all digests but only two full checkpoints per run. This supports forward replay and latest-state recovery, without arbitrary backward seeking. Snapshots include completed history, so storage overhead grows with population and generations.
+
+### Upgrade and report transactions
+
+Inspect columns, primary keys, run manifests and requested identities before writing.
+Schema 1 may omit durations. Back it up through SQLite, reopen the copy read-only and
+check integrity. Acquire an immediate transaction, recheck the version and layout, add
+missing tables, validate and then update user_version. Any error rolls back the upgrade.
+Only the first and latest checkpoints retain blobs. If recovery starts inside training
+without a recorded prefix, a null timing prevents throughput based on a suffix alone.
+
+Reports and CLI replay use a read-only snapshot. Completed runs require matching ordered
+generations, candidate IDs, partitions, modes and scores. Efficiencies and fitness are
+recomputed with the original scoring function and relative and absolute tolerance 1e-12.
+Verified mode also reconstructs the seeded initial session, checks checkpoint digests,
+completion and exact serialized scientific rows. Pair by map before averaging across
+independent seeds. Stage both artifacts in the destination directory and restore the prior
+chart if Markdown replacement fails. Two filesystem renames cannot guarantee crash atomicity.
 
 ### Local measurements
 

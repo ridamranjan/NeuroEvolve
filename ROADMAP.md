@@ -70,3 +70,21 @@ Lifetime learning and reinforcement learning remain optional future studies.
 The [release notes](RELEASE.md) record the CPU matrix, spatial optimization, MIT decision,
 offline installation test and remaining checks. The candidate includes the seeded demo and
 a checkpointed example. Public distribution requires separate authorization.
+
+## 10. Research integrity and experiment reliability
+
+SQLite reports now replay completed experiments by default. The two legacy layouts
+support backed-up migration. Fixed-topology champion evaluation records environmental
+changes. The [Phase 10 measurements](RELEASE.md#phase-10-research-integrity) cover
+restart equivalence, checkpoint growth and resource contention.
+
+Reviewed phase specifications belong in the tracked roadmap and architecture, with
+acceptance evidence in release notes. Version changes through Git review. Working
+drafts in docs/ and generated results in data/ remain local and ignored.
+
+## 11. Proposed priorities
+
+1. Measure incremental checkpoint storage against the existing full-history reference.
+2. Compare alternate contention policies using matched seeds and an explicit new
+   simulation protocol before considering any change to resource allocation.
+3. Evaluate longer runs and additional independent seeds before parallel execution.

@@ -1,0 +1,30 @@
+name: Research integrity
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip freeze
+      - run: python -m ruff check src tests benchmarks
+      - run: python -m ruff format --check src tests benchmarks
+      - run: python -c "from pathlib import Path; Path('.pytest_cache').mkdir(exist_ok=True)"
+      - run: python -m pytest -q --basetemp=.pytest_cache/phase10
+      - run: python -m pip download --only-binary=:all: -d data/phase-10/wheels numpy pygame-ce
+      - run: python -m pip wheel --no-deps -w data/phase-10/dist .
+      - run: python tests/integration/check_wheel.py

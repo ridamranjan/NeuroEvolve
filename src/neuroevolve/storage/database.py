@@ -1,55 +1,76 @@
 """One local SQLite database per experiment, with transactional restart boundaries."""
 
-import json
 import sqlite3
 from pathlib import Path
 from time import perf_counter
 
-from neuroevolve.research.manifest import VERSION, Manifest, encode
+from neuroevolve.research.manifest import Manifest, encode
+from neuroevolve.research.provenance import execution
 from neuroevolve.research.session import Session
+from neuroevolve.research.validation import decode
 from neuroevolve.storage.checkpoints import pack, restore
-
-SCHEMA = """
-CREATE TABLE durations(run TEXT, generation INTEGER, seconds REAL, PRIMARY KEY(run,generation));
-CREATE TABLE runs(id TEXT PRIMARY KEY, manifest TEXT NOT NULL, status TEXT, error TEXT);
-CREATE TABLE points(run TEXT, tick INTEGER, checksum TEXT, state BLOB, PRIMARY KEY(run,tick));
-CREATE TABLE generations(run TEXT, generation INTEGER, summary TEXT, PRIMARY KEY(run,generation));
-CREATE TABLE trials(run TEXT, phase TEXT, candidate INTEGER, mode TEXT, seed INTEGER,
-                    outcome TEXT, PRIMARY KEY(run,phase,candidate,mode,seed));
-"""
+from neuroevolve.storage.migrations import SCHEMA, SCHEMA_VERSION, inspect, migrate
 
 
-def connect(path: Path, manifests: list[Manifest] | None = None) -> sqlite3.Connection:
+def connect(
+    path: Path, manifests: list[Manifest] | None = None, *, readonly: bool = False
+) -> sqlite3.Connection:
     create = not path.exists()
-    if create and not manifests:
+    if create and (readonly or not manifests):
         raise ValueError("Experiment database does not exist")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    if create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "ro" if readonly else "rwc" if create else "rw"
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True)
     try:
+        if readonly:
+            db.execute("BEGIN")
         if create:
-            db.executescript("BEGIN;" + SCHEMA + f"PRAGMA user_version={VERSION};")
+            db.executescript("BEGIN;" + SCHEMA + f"PRAGMA user_version={SCHEMA_VERSION};")
             db.executemany(
                 "INSERT INTO runs VALUES(?,?,'pending',NULL)",
-                [(m.id, encode(m.record()).decode()) for m in manifests or []],
+                [(m.id, encode(m.record()).decode()) for m in manifests],
             )
+            record_execution(db, "origin")
             db.commit()
-        if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-            raise ValueError("Unsupported database version")
-        if manifests and {m.id for m in manifests} != {
-            r[0] for r in db.execute("SELECT id FROM runs")
-        }:
-            raise ValueError("Experiment changed. Choose a new database")
+        version = inspect(db)
+        runs = db.execute("SELECT id,status FROM runs").fetchall()
+        if not runs or any(
+            status not in ("pending", "running", "paused", "failed", "complete")
+            for _, status in runs
+        ):
+            raise ValueError("Invalid run inventory")
+        stored = [load_manifest(db, run, execute=not readonly) for run, _ in runs]
+        for table in ("trials", "generations", "points"):
+            if db.execute(
+                f"SELECT 1 FROM {table} WHERE run IS NULL OR run NOT IN (SELECT id FROM runs)"
+            ).fetchone():
+                raise ValueError(f"Orphan records in {table}")
+        if manifests:
+            requested = {m.id for m in manifests}
+            ids = {m.id for m in stored}
+            if requested != ids and {m.legacy().id for m in manifests} != ids:
+                raise ValueError("Experiment changed. Choose a new database")
+        if version == 1 and not readonly:
+            migrate(db, path)
         return db
     except Exception:
         db.close()
         raise
 
 
-def load_manifest(db: sqlite3.Connection, run: str) -> Manifest:
+def record_execution(db: sqlite3.Connection, action: str) -> None:
+    db.execute(
+        "INSERT INTO executions(action,evidence) VALUES(?,?)",
+        (action, encode(execution()).decode()),
+    )
+
+
+def load_manifest(db: sqlite3.Connection, run: str, *, execute: bool = True) -> Manifest:
     row = db.execute("SELECT manifest FROM runs WHERE id=?", (run,)).fetchone()
     if row is None:
         raise ValueError("Unknown run")
-    m = Manifest.restore(json.loads(row[0]))
+    m = Manifest.restore(decode(row[0]), execute=execute)
     if m.id != run:
         raise ValueError("Manifest ID mismatch")
     return m
@@ -109,12 +130,21 @@ def batch(db: sqlite3.Connection, stop_after: int | None = None) -> dict:
     if stop_after is not None and stop_after < 1:
         raise ValueError("stop-after must be positive")
     failures = {}
+    if db.execute("SELECT 1 FROM runs WHERE status!='complete'").fetchone():
+        with db:
+            record_execution(db, "batch")
     for (run,) in db.execute(
         "SELECT id FROM runs WHERE status!='complete' ORDER BY rowid"
     ).fetchall():
         try:
             m = load_manifest(db, run)
             s = resume(db, m)
+            if s.phase == "train" and (s.index or s.engine.ticks):
+                # Never count a resumed suffix as a complete generation.
+                with db:
+                    db.execute(
+                        "INSERT OR IGNORE INTO durations VALUES(?,?,NULL)", (run, len(s.history))
+                    )
             durations = {}
             start = perf_counter()
             while s.engine is not None:

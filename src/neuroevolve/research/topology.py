@@ -18,7 +18,7 @@ from neuroevolve.storage.database import batch, connect, load_manifest, resume
 
 def load_winner(path: Path, seed: int | None) -> Engine:
     """Open the selected graph in its first held-out scenario."""
-    with closing(connect(path)) as db:
+    with closing(connect(path, readonly=True)) as db:
         matches = []
         for run, status in db.execute("SELECT id,status FROM runs"):
             m = load_manifest(db, run)

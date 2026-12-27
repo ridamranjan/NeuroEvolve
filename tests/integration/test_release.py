@@ -107,3 +107,27 @@ def test_demo_controls(monkeypatch: pytest.MonkeyPatch) -> None:
     main(["demo"])
     assert [r[:3] for r in seen] == [(1, True, 2), (0, True, 1), (1, True, 1)]
     assert seen[0][3] > seen[1][3] and seen[1][4] == 0
+
+
+def test_experiment_cli_metadata(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    from importlib.metadata import version
+
+    from neuroevolve.research.provenance import SOFTWARE
+
+    assert version("neuroevolve") == SOFTWARE["neuroevolve"]
+    args = [
+        "experiment",
+        "batch",
+        str(tmp_path / "db"),
+        "--manifest",
+        "experiments/phase5-fixed.toml",
+        "--stop-after",
+        "1",
+    ]
+    main(args)
+    capsys.readouterr()
+    main(["experiment", "inspect", args[2]])
+    records = [json.loads(r) for r in capsys.readouterr().out.splitlines()]
+    assert records[0]["origin"] == SOFTWARE and records[0]["status"] == "paused"
+    with pytest.raises(SystemExit, match="2"):
+        main(["experiment", "replay", args[2], "--unverified"])

@@ -44,3 +44,38 @@ def test_structural_restart(tmp_path):
         winner.step()
     trial = next(r for r in original.rows if r["phase"] == "test" and r["mode"] == "neural")
     assert winner.metrics.distance == trial["outcome"]["distance"]
+
+
+def test_migrated_graph_restart(tmp_path):
+    import sqlite3
+
+    from neuroevolve.storage.database import load_manifest
+
+    m = Manifest(
+        SimulationConfig(
+            initial_population=1,
+            controller=ControllerConfig(mode="neural", bias=False),
+            evolution=EvolutionConfig(
+                population=4, generations=3, traits=(), ticks=5, train_seeds=(1,), test_seeds=(2,)
+            ),
+        ),
+        (3,),
+        11,
+        neat=NeatConfig(split=1, connect=1),
+    ).legacy()
+    with closing(connect(tmp_path / "control", [m])) as db:
+        assert not batch(db)
+        expected = digest(snapshot(resume(db, m)))
+    path = tmp_path / "paused"
+    with closing(connect(path, [m])) as db:
+        assert not batch(db, 39)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("DROP TABLE executions;DROP TABLE durations;PRAGMA user_version=1;")
+    with closing(connect(path)) as db:
+        stored = load_manifest(db, m.id)
+        assert stored.id == m.id and "source" not in stored.record()["software"]
+        state = resume(db, stored)
+        assert state.population.innovations.splits and state.population.groups
+        assert not batch(db)
+        assert digest(snapshot(resume(db, stored))) == expected
+        assert replay(db, m.id)["ticks"] == 90

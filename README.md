@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 9 provides a local Python 3.12 release candidate with a packaged demo and reproducible CPU benchmarks.
+> Phase 10 verifies experiment reports by replay and records how each result was produced.
 
 ## Overview
 
@@ -39,9 +39,9 @@ Traits will have meaningful costs: greater speed may require more energy, armour
 
 ### Neural intelligence
 
-Neural controllers use local observations to request turning, movement, eating, drinking and rest. In ecosystem mode a carnivore can attack on contact through its eat request. Reproduction is a physiological simulation rule. Signalling, memory and environmental manipulation remain future work.
+Neural controllers use local observations to request turning, movement, eating, drinking and rest. In ecosystem mode a carnivore can attack on contact through its eat request. Reproduction is a physiological simulation rule. Social presets support private memory, delayed local signals and optional transfers.
 
-The initial learning approach will evolve fixed-topology neural networks using genetic algorithms. NEAT (NeuroEvolution of Augmenting Topologies) will subsequently be explored to evolve network structure. Reinforcement learning and multi-agent learning are optional advanced research directions.
+Fixed-topology genetic algorithms evolve weights and selected traits. The NEAT implementation also evolves feedforward structure. Reinforcement learning and multi-agent learning are optional advanced research directions.
 
 ## Proposed architecture
 
@@ -92,6 +92,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 7** - Introduce environmental change
 - [x] **Phase 8** - Investigate social behaviour
 - [x] **Phase 9** - Benchmark and prepare a release
+- [x] **Phase 10** - Verify research results and preserve experiment compatibility
 
 ## Research methodology
 
@@ -124,6 +125,64 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. The original simulation uses three biome bands and has no births. Use an ecosystem preset for continuous reproduction.
+
+### Phase 10 verified experiments
+
+From the checkout, start with a fresh directory. Substitute `phase5-neat.toml` for the
+graph experiment in another directory. Run one writer per database.
+
+```powershell
+$run = "data/phase-10/$([guid]::NewGuid())"
+$db = "$run/fixed.sqlite"
+python -m neuroevolve experiment batch $db --manifest experiments/phase5-fixed.toml --stop-after 50
+python -m neuroevolve experiment inspect $db
+python -m neuroevolve experiment resume $db
+python -m neuroevolve experiment replay $db
+python -m neuroevolve experiment report $db --output "$run/verified.md"
+python -m neuroevolve experiment report $db --output "$run/exploratory.md" --unverified
+```
+
+The default report replays every completed replicate before replacing its Markdown and SVG.
+Incomplete runs are listed separately. With no completed runs only a status summary appears.
+One independent seed gives no standard error. The exploratory option skips replay, checks
+keys, ranges and scores, and labels its outputs UNVERIFIED. It cannot establish trajectory
+agreement. Use dedicated filenames. Replay tests consistency, not authorship.
+
+#### Recovery
+
+Read-only inspection reports stored and current software and any execution mismatch.
+Resume and batch automatically back up supported schema 1 databases next to the original
+before upgrading. Missing historical timings remain unavailable. On failure stop all
+writers, keep the original and use the printed backup path. Validate the backup before
+copying it to a fresh path. Never replace an open SQLite database.
+
+```powershell
+$backup = (Get-Item "$db.*.v1.bak" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+python -m neuroevolve experiment inspect $backup
+python -m neuroevolve experiment replay $backup
+# After successful checks
+[IO.File]::Copy($backup, "$run/recovered.sqlite", $false)
+python -m neuroevolve experiment resume "$run/recovered.sqlite"
+```
+
+Use the recorded Python, NumPy and application versions and, for new runs, the same
+package source. A new experiment is required when deterministic settings differ.
+[Storage compatibility](ARCHITECTURE.md#experiment-storage-and-replay) covers legacy limits.
+
+#### Champion evaluations
+
+```powershell
+python -m neuroevolve --config configs/phase3.toml --evolve "$run/winner.json"
+python -m neuroevolve --champion "$run/winner.json" --headless --seed 31 --output "$run/map31.json"
+python -m neuroevolve --champion "$run/winner.json" --headless --ticks 50
+python -m neuroevolve --champion "$run/winner.json" --headless --population 2 --allow-environment-change
+```
+
+A full held-out trial defaults to the first test seed, one creature and the saved tick
+budget. Shorter trials are previews. Other maps and changed environments are evaluations.
+The evaluation block records both settings and changes. Supply a compatible `--config`
+when a legacy file lacks settings. Its original conditions remain unknown. Overrides
+cannot bypass chromosome validation. The champion input stays untouched.
 
 ### Phase 9 local candidate
 
@@ -369,7 +428,7 @@ python -m neuroevolve --config configs/phase3.toml --champion data/phase-3/examp
 python -m neuroevolve --config configs/phase3.toml --champion data/phase-3/example.json --seed 31 --headless --ticks 1200
 ```
 
-Use `--evolution-seed 43` with `--evolve` to change initialization and breeding while keeping the scenario seeds fixed. Use the same TOML when loading a champion to retain the original environment and costs. The viewer runs the saved policy. Each candidate is evaluated alone and breeding happens between generations.
+Use `--evolution-seed 43` with `--evolve` to change initialization and breeding while keeping the scenario seeds fixed. Complete champion files restore their original environment and costs automatically. The viewer runs the saved policy. Each candidate is evaluated alone and breeding happens between generations.
 
 The [Phase 3 configuration](configs/phase3.toml) reproduces the trial setup. Across three short runs the selected networks beat random on mean survival once. The rule controller survived longer in all three. See the [genome and fitness reference](ARCHITECTURE.md#fixed-topology-evolution) for the exact objective. Run `python -m pytest -q` to check inheritance, mutation limits, repeatability and saved network reconstruction.
 
