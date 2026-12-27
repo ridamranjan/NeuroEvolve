@@ -41,7 +41,7 @@ Version 1 stores immutable numeric tuples. Layout metadata records version, hidd
 | vision | 60–120 units | Sensing costs vision_cost × vision energy/s |
 | basal_rate | 0.8–1.2 energy/s | Continuous energy expenditure, including rest |
 
-The [example](../configs/phase3.toml) lists the evolution defaults except that vision_cost is 0.002 instead of 0 for compatibility with older scenarios. It uses 10 ticks/s and one viewer creature. Use a subset of the three names or an empty array to evolve only parameters. The traits table can narrow their bounds. Other traits are sampled identically per scenario. Basal demand has no compensating benefit in this model, so low values may be favored.
+The [example](configs/phase3.toml) lists the evolution defaults except that vision_cost is 0.002 instead of 0 for compatibility with older scenarios. It uses 10 ticks/s and one viewer creature. Use a subset of the three names or an empty array to evolve only parameters. The traits table can narrow their bounds. Other traits are sampled identically per scenario. Basal demand has no compensating benefit in this model, so low values may be favored.
 
 ### Evaluation and selection
 
@@ -50,6 +50,48 @@ Each training seed initializes a fresh map with one creature. Survival fraction 
 Initialization, selection including crossover, and mutation use separate streams derived from the evolution seed. Environment and controller randomness remain separate. Rank by descending mean fitness then ascending ID. Copy elites unchanged under new IDs. Sample tournaments without replacement, excluding the first parent from the second tournament. Uniform crossover independently chooses each gene from either parent. Without crossover a single parent supplies the genes. Each nonelite gene independently mutates with the configured probability by adding Gaussian noise with standard deviation sigma times its permitted span, then clipping. Parent counts include elite copies and credit both crossover parents. Final candidates have zero children.
 
 The champion is the best training candidate across all generations, with earliest ID winning ties. Held-out seeds are evaluated only after selection. Both baselines receive the same inherited trait values and maps as that champion. JSON history contains genes, parent IDs, elite status, offspring counts, per-seed outcomes and aggregates. Diversity is the mean population standard deviation per gene divided by its allowed span, with zero for fixed genes. Timing is stored separately.
+
+## Experiment storage and replay
+
+The [version 1 experiment](experiments/phase4.toml) resolves its config path relative to the TOML file. All five experiment keys are required. The example uses independent evolution seeds 42, 43 and 44, validation maps 21 and 22 and an interval of 2,000 aggregate engine ticks. Each candidate runs alone. The runner uses the same selection, scoring and inheritance as Phase 3. It freezes the best training candidate before validation and testing. Neither evaluation partition influences selection. Neural decisions receive the original observation vector and controller RNG only.
+
+The run ID is SHA-256 over canonical JSON of resolved settings, software and protocol versions, controller identities, ordered inputs, interval and partitions. Evolution derives initialization, selection and mutation streams from the run seed. Each trial has its own scenario and policy RNG. Replay requires matching Python and NumPy versions and compatible simulator code. Cross-platform bitwise equivalence is untested.
+
+### State boundaries
+
+One aggregate tick advances one creature trial by one step. At death or the configured limit, the runner records the outcome and initializes the next trial before checkpointing. At the end of a training generation it ranks, breeds and advances the cohort first. State includes the phase, trial index, total tick, generation history, candidate IDs, parents, genes, selected champion, RNG states and finished observations. The next candidate ID is one above the maximum current ID. There are no within-trial births.
+
+Static geometry, object IDs, the spatial index and network arrays rebuild from seeds and the active genome. The snapshot restores world time, resource availability, pending regrowth by object ID, creature state, collision timers, last decisions, metrics and both world and controller random streams. Tick and decision timings are excluded from verification. Selection and mutation RNG states include cached Gaussian values. Wall time for training segments is stored separately from state and excludes database writes.
+
+Optional external events are stored in the manifest. They apply before the indicated zero-based local tick of every trial in stable TOML order. A food index counts only food patches, starting at zero. Setting availability clears earlier pending regrowth for that patch. These commands change the environment only. For example, append both entries below to disable patch zero and then re-enable it in the same tick.
+
+```toml
+[[inputs]]
+tick = 10
+food = 0
+available = false
+
+[[inputs]]
+tick = 10
+food = 0
+available = true
+```
+
+### SQLite schema version 1
+
+| Table | Key | Stored values |
+| --- | --- | --- |
+| runs | id | Resolved manifest, pending/running/paused/failed/complete status and error |
+| points | run, tick | SHA-256 state digest and compressed JSON for the first and latest boundaries |
+| generations | run, generation | Best, median, diversity, trait ranges, lineage, genomes and raw training outcomes |
+| durations | run, generation | Accumulated training wall seconds |
+| trials | run, phase, candidate, mode, seed | Survival seconds, intake, potential refill, efficiency, distance, counts and fitness |
+
+A single SQLite transaction stores each boundary and its results. Failed writes roll back together. The prior committed snapshot survives a failed transaction. Resume restores the latest state, validating checksums and reconstructed fields. Replay begins at the initial checkpoint, compares every recorded digest and checks generation and trial rows. Missing or failed runs are excluded from paired estimates and listed in the report. One replicate has no estimable standard error. The database retains all digests but only two full checkpoints per run. This supports forward replay and latest-state recovery, without arbitrary backward seeking. Snapshots include completed history, so storage overhead grows with population and generations.
+
+### Local measurements
+
+The [example batch](README.md#phase-4-experiments) ran under Windows, Python 3.12.10 and NumPy 2.5.5. Replay with database verification measured 12,380, 13,374 and 12,574 ticks/s for seeds 42–44. Median compressed state size was 39,893 bytes over five saves at ticks 414–418 of seed 42. Median transactional save and restore times were 14.09 ms and 15.12 ms. The three-run database occupied 1,077,248 bytes. Retained checkpoint blobs accounted for 365,524 bytes. Generation and trial JSON accounted for 521,819 bytes. The remaining 189,905 bytes include manifests, checksums, indexes and SQLite page overhead. These measurements depend on the machine and workload.
 
 ## Longer-term design
 
@@ -100,7 +142,7 @@ Arrows show data flow. Python imports should stay one-way. Core defines the step
 
 ## Configuration
 
-The current [SimulationConfig](../src/neuroevolve/core/config.py) is a frozen, slotted dataclass. All six fields accept integers and reject booleans. The [unit tests](../tests/unit/test_config.py) exercise this boundary.
+The current [SimulationConfig](src/neuroevolve/core/config.py) is a frozen, slotted dataclass. All six fields accept integers and reject booleans. The [unit tests](tests/unit/test_config.py) exercise this boundary.
 
 | Setting | Default | Valid range | Interpretation |
 | --- | ---: | --- | --- |
@@ -269,15 +311,15 @@ Each phase extends the previous verified milestone. Retain earlier scenarios as 
 
 | Phase | Main dependency and work | Exit evidence |
 | --- | --- | --- |
-| [1. Foundation](phase-1.md) | Validated settings → clock → world queries → biology → visual and headless drivers | Seeded resource interactions, rendering independence and baseline measurements |
-| [2. Controllers](phase-2.md) | Stable observation and action layout | Three controllers evaluated under matched conditions |
-| [3. Evolution](phase-3.md) | Reversible network encoding and trait costs | Reproducible generations, ancestry and baseline comparison |
-| [4. Experiments](phase-4.md) | Serializable state and run manifests | Interrupted run matches continuous execution and results regenerate reports |
-| [5. NEAT](phase-5.md) | Versioned genomes and matched evaluation budgets | Valid graph mutations and held-out comparison |
-| [6. Ecosystems](phase-6.md) | Spatial rules, trait costs and inheritance | Habitat, energy, births and deaths reconcile across populations |
-| [7. Environment](phase-7.md) | Restorable event queue and regional state | Paired disturbance experiments and repeatable recovery measurements |
-| [8. Social behaviour](phase-8.md) | Private state and delayed local messages | Controlled experiments isolate memory and signal effects |
-| [9. Release](phase-9.md) | Regression scenarios and measured profiles | Clean install, demo, documented results and license decision |
+| 1. Foundation | Validated settings → clock → world queries → biology → visual and headless drivers | Seeded resource interactions, rendering independence and baseline measurements |
+| 2. Controllers | Stable observation and action layout | Three controllers evaluated under matched conditions |
+| 3. Evolution | Reversible network encoding and trait costs | Reproducible generations, ancestry and baseline comparison |
+| 4. Experiments | Serializable state and run manifests | Interrupted run matches continuous execution and results regenerate reports |
+| 5. NEAT | Versioned genomes and matched evaluation budgets | Valid graph mutations and held-out comparison |
+| 6. Ecosystems | Spatial rules, trait costs and inheritance | Habitat, energy, births and deaths reconcile across populations |
+| 7. Environment | Restorable event queue and regional state | Paired disturbance experiments and repeatable recovery measurements |
+| 8. Social behaviour | Private state and delayed local messages | Controlled experiments isolate memory and signal effects |
+| 9. Release | Regression scenarios and measured profiles | Clean install, demo, documented results and license decision |
 
 ### First implementation sequence
 

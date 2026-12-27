@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 3 supports fixed-topology neuroevolution. Evaluate inherited neural weights and traits against random and rule-based controllers on held-out maps.
+> Phase 4 supports restartable evolution experiments, deterministic replay and paired controller comparisons from saved observations.
 
 ## Overview
 
@@ -45,7 +45,7 @@ The initial learning approach will evolve fixed-topology neural networks using g
 
 ## Proposed architecture
 
-See the [architecture plan](docs/ARCHITECTURE.md) for module boundaries, tick ordering, experiment design and delivery milestones.
+See the [architecture plan](ARCHITECTURE.md) for module boundaries, tick ordering, experiment design and delivery milestones.
 
 ```mermaid
 flowchart TD
@@ -81,17 +81,17 @@ The project is designed for local, CPU-first execution without requiring externa
 
 ## Development roadmap
 
-See the [full roadmap](docs/ROADMAP.md) for completion criteria and the [Phase 1 plan](docs/phase-1.md) for the first milestone.
+See the [full roadmap](ROADMAP.md) for completion criteria.
 
-- [x] **Phase 1** — Build the first playable simulation
-- [x] **Phase 2** — Compare controllers
-- [x] **Phase 3** — Evolve fixed networks and traits
-- [ ] **Phase 4** — Make experiments repeatable
-- [ ] **Phase 5** — Evolve network topology
-- [ ] **Phase 6** — Diversify the ecosystem
-- [ ] **Phase 7** — Introduce environmental change
-- [ ] **Phase 8** — Investigate social behaviour
-- [ ] **Phase 9** — Benchmark and prepare a release
+- [x] **Phase 1** - Build the first playable simulation
+- [x] **Phase 2** - Compare controllers
+- [x] **Phase 3** - Evolve fixed networks and traits
+- [x] **Phase 4** - Make experiments repeatable
+- [ ] **Phase 5** - Evolve network topology
+- [ ] **Phase 6** - Diversify the ecosystem
+- [ ] **Phase 7** - Introduce environmental change
+- [ ] **Phase 8** - Investigate social behaviour
+- [ ] **Phase 9** - Benchmark and prepare a release
 
 ## Research methodology
 
@@ -125,19 +125,42 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
 
+### Phase 4 experiments
+
+From the activated environment, run the [example experiment](experiments/phase4.toml). Use a new SQLite filename to start a separate batch. The first command deliberately pauses after 413 engine steps to demonstrate recovery.
+
+```powershell
+python -m neuroevolve experiment batch data/phase-4/example.sqlite --manifest experiments/phase4.toml --stop-after 413
+python -m neuroevolve experiment resume data/phase-4/example.sqlite
+python -m neuroevolve experiment replay data/phase-4/example.sqlite
+python -m neuroevolve experiment report data/phase-4/example.sqlite --output data/phase-4/reports/comparison.md
+python -m neuroevolve.research.benchmarks data/phase-4/example.sqlite
+```
+
+Omit `--stop-after` to run continuously. Ctrl+C leaves the last committed checkpoint available for resume. Repeating the batch command with the same manifest skips completed runs. Resume uses the stored settings. A changed manifest requires a new database. Run one writer per file. Replay verifies recorded states and observations headlessly. The report command reads SQLite directly and writes a Markdown table and a sibling SVG plot. Use a dedicated output name because report files are replaced.
+
+The example keeps the [Phase 3 settings](configs/phase3.toml) and adds validation maps 21 and 22. Selection uses maps 11 and 12 only. All three policies are evaluated on the same inherited body for validation and on held-out maps 31–33. Evolution seeds 42–44 are the three independent replicates. Each difference below averages paired maps within a run before estimating the mean and sample standard error across runs.
+
+| Neural minus baseline | Survival difference (s) | Standard error (s) | Fitness difference | Standard error |
+| --- | ---: | ---: | ---: | ---: |
+| Random | −11.84 | 12.24 | −0.11496 | 0.09894 |
+| Rule | −41.98 | 7.39 | −0.38329 | 0.05768 |
+
+The generated report includes the training plot and paired estimates. These three small runs offer limited precision. The same maps are reused across replicates. All 89 verification points matched across 166,753 ticks and all nine training generations and 27 held-out trials matched fresh Phase 3 runs. See [storage and replay](ARCHITECTURE.md#experiment-storage-and-replay) for the schema, input format, measured overhead and limitations. Test with `python -m pytest -q` and `ruff check src tests`.
+
 ### Phase 3 evolution
 
 Use the [small configuration](configs/phase3.toml) to evolve eight candidates over three generations, then watch the champion on held-out map 31. Choose a fresh output filename for each run. Evolution runs headlessly.
 
 ```powershell
-python -m neuroevolve --config configs/phase3.toml --evolve data/example.json
-python -m neuroevolve --config configs/phase3.toml --champion data/example.json --seed 31
-python -m neuroevolve --config configs/phase3.toml --champion data/example.json --seed 31 --headless --ticks 1200
+python -m neuroevolve --config configs/phase3.toml --evolve data/phase-3/example.json
+python -m neuroevolve --config configs/phase3.toml --champion data/phase-3/example.json --seed 31
+python -m neuroevolve --config configs/phase3.toml --champion data/phase-3/example.json --seed 31 --headless --ticks 1200
 ```
 
 Use `--evolution-seed 43` with `--evolve` to change initialization and breeding while keeping the scenario seeds fixed. Use the same TOML when loading a champion to retain the original environment and costs. The viewer runs the saved policy. Each candidate is evaluated alone and breeding happens between generations.
 
-The [Phase 3 measurements](docs/phase-3-results.md) include raw trial definitions, generation times and held-out comparisons. Across three short runs the selected networks beat random on mean survival once. The rule controller survived longer in all three. See the [genome and fitness reference](docs/ARCHITECTURE.md#fixed-topology-evolution) for the exact objective. Run `python -m pytest -q` to check inheritance, mutation limits, repeatability and saved network reconstruction.
+The [Phase 3 configuration](configs/phase3.toml) reproduces the trial setup. Across three short runs the selected networks beat random on mean survival once. The rule controller survived longer in all three. See the [genome and fitness reference](ARCHITECTURE.md#fixed-topology-evolution) for the exact objective. Run `python -m pytest -q` to check inheritance, mutation limits, repeatability and saved network reconstruction.
 
 ### Phase 2 controller comparison
 
@@ -147,8 +170,8 @@ Run these commands from an activated environment. The viewer shows the last comp
 python -m neuroevolve --controller neural
 python -m neuroevolve --controller random --headless --ticks 600
 python -m neuroevolve --compare --config configs/survival.toml --ticks 2500
-New-Item -ItemType Directory -Force data | Out-Null
-./benchmarks/phase2.ps1 | Set-Content -Encoding utf8 data/phase2.jsonl
+New-Item -ItemType Directory -Force data/phase-2 | Out-Null
+./benchmarks/phase2.ps1 | Set-Content -Encoding utf8 data/phase-2/phase2.jsonl
 ```
 
 The CLI overrides the mode in [default.toml](configs/default.toml). Each configuration below can be used as a standalone TOML file. Omitted settings use the built-in defaults.
@@ -176,17 +199,17 @@ activation = "tanh"
 bias = true
 ```
 
-See the [input and action reference](docs/ARCHITECTURE.md#phase-2-controller-contract) for bounds and a worked example. Run the test commands above to check all three modes, including SDL dummy-display agreement.
+See the [input and action reference](ARCHITECTURE.md#phase-2-controller-contract) for bounds and a worked example. Run the test commands above to check all three modes, including SDL dummy-display agreement.
 
 #### Phase 2.1 behaviour validation
 
 Select a creature to see its movement state. A positive rest request stops translation if it equals or exceeds the move request. Turning, eating and drinking remain independent. A glancing collision can slide along the surface. A direct impact can still stop a creature until its controller changes direction.
 
-Use `python -m neuroevolve --controller neural --weight-seed 24` to inspect another untrained network. Run `./benchmarks/phase2_1.ps1` for the [three initialization trials](docs/phase-2.1.md). The JSON counts moving, resting, idle and fully blocked creature steps separately. The default network moved on 84.2% of creature steps in the survival scenario. Other seeds can remain mostly inactive.
+Use `python -m neuroevolve --controller neural --weight-seed 24` to inspect another untrained network. Run `./benchmarks/phase2_1.ps1` for three initialization trials. The JSON counts moving, resting, idle and fully blocked creature steps separately. The default network moved on 84.2% of creature steps in the survival scenario. Other seeds can remain mostly inactive.
 
 #### Measured comparison
 
-The following tables record the original Phase 2 baseline before Phase 2.1 changed action resolution and collision handling. See [current measurements](docs/phase-2.1.md) for the updated behaviour.
+The following tables record the original Phase 2 baseline before Phase 2.1 changed action resolution and collision handling.
 
 Each row used world seed 49, controller seed 17 and weight seed 23 on Windows with Python 3.12.10 and NumPy 2.5.5. The [survival scenario](configs/survival.toml) ran 20 creatures for 2,500 ticks at 10 ticks per simulated second. All 20 died in each run. Counts are successful interactions, including partial refills. Distance is summed over creatures.
 

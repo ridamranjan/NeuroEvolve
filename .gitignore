@@ -1,8 +1,9 @@
 # Local Agent instruction
 AGENTS.md
+/docs/
 
 # Data files
-data/*
+/data/
 
 # Local environment
 .venv/

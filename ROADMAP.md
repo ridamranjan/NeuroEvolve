@@ -1,66 +1,66 @@
 # NeuroEvolve development phases
 
-Each phase builds on the previous one. Check a phase off in the [README](../README.md#development-roadmap) once its completion criteria are documented. Keep the seed, configuration and software version with each experiment. Use headless runs for comparisons and visual runs for inspection.
+Each phase builds on the previous one. Check a phase off in the [README](README.md#development-roadmap) once its completion criteria are documented. Keep the seed, configuration and software version with each experiment. Use headless runs for comparisons and visual runs for inspection.
 
 ## 1. Build the first playable simulation (complete)
 
-See the [measured results](../README.md#phase-1-measurements) and [implemented tick order](ARCHITECTURE.md#phase-1-implementation).
+See the [measured results](README.md#phase-1-measurements) and [implemented tick order](ARCHITECTURE.md#simulation-loop).
 
-Follow the [Phase 1 plan](phase-1.md) for package setup, validated configuration, a seeded fixed timestep, spatial queries, movement, obstacles, renewable resources and basic creature biology. Keep rendering separate from simulation updates.
+Follow the Phase 1 plan for package setup, validated configuration, a seeded fixed timestep, spatial queries, movement, obstacles, renewable resources and basic creature biology. Keep rendering separate from simulation updates.
 
 **Done when** creatures can find and consume resources, collide with obstacles and die from depletion. Visual and headless runs agree for the same inputs, targeted tests pass and benchmarks cover 100, 500 and 1,000 creatures.
 
-## 2. [Compare controllers](phase-2.md) (complete)
+## 2. Compare controllers (complete)
 
-See the [matched measurements](../README.md#measured-comparison) and [controller contract](ARCHITECTURE.md#phase-2-controller-contract).
+See the [matched measurements](README.md#measured-comparison) and [controller contract](ARCHITECTURE.md#phase-2-controller-contract).
 
 Define a common interface for local observations, internal state and actions. Connect random, rule-based and fixed-topology NumPy controllers to the same simulation. Record survival and resource use per run.
 
 **Done when** all three controllers can run the same seeded scenarios, tests cover observation and action bounds, and a repeated run reproduces its metrics.
 
-## 2.1. [Validate movement and rest](phase-2.1.md) (complete)
+## 2.1. Validate movement and rest (complete)
 
 Compare stationary and moving decisions across network initializations. Verify collision response, independent requests and energy costs without adding survival rules.
 
-## 3. [Evolve fixed networks and traits](phase-3.md) (complete)
+## 3. Evolve fixed networks and traits (complete)
 
-See the [generation results and independent evaluations](phase-3-results.md).
+See the [evolution instructions](README.md#phase-3-evolution).
 
 Encode neural weights and a small set of traits with measurable costs. Define fitness, selection, crossover, mutation and inheritance. Track parentage, reproductive success and diversity across generations.
 
 **Done when** tests verify inheritance and mutation limits, a seeded run reproduces multiple generations, and a report compares evolved controllers with both baselines across independent seeds. Improvement is a research question.
 
-## 4. [Make experiments repeatable](phase-4.md)
+## 4. Make experiments repeatable (complete)
 
-Add batch runs, checkpoints, replay and structured results in SQLite or Parquet. Separate training scenarios from held-out evaluation. Summarize variation across seeds and record computational cost.
+See [experiment commands and results](README.md#phase-4-experiments) and the [storage schema](ARCHITECTURE.md#experiment-storage-and-replay). SQLite batches support checkpoint recovery, ordered external inputs, verified replay and paired estimates across independent evolution seeds.
 
 **Done when** a resumed run matches an uninterrupted run, replay reproduces recorded state at selected ticks and saved results regenerate the Phase 3 comparison with uncertainty estimates.
 
-## 5. [Evolve network topology](phase-5.md)
+## 5. Evolve network topology
 
 Introduce NEAT structural mutations, compatibility distance and speciation. Track network size and species membership. Use NEAT-Python as a reference.
 
 **Done when** structural mutations produce valid networks, compatibility tests cover known genomes and a matched evaluation budget supports comparison with fixed networks on held-out scenarios.
 
-## 6. [Diversify the ecosystem](phase-6.md)
+## 6. Diversify the ecosystem
 
 Add procedural biomes, habitat barriers, food webs and in-world reproduction. Start with predator and prey populations. Expand niches and the trait catalogue toward 50+ configurable traits as their costs become testable.
 
 **Done when** a multi-biome scenario records births, deaths, resource flows, lineage diversity and population changes. Tests cover feeding rules, habitat constraints and trait costs.
 
-## 7. [Introduce environmental change](phase-7.md)
+## 7. Introduce environmental change
 
 Add day and night, seasons, weather and resource cycles. Introduce drought, floods, fire and longer climate shifts through configurable events.
 
 **Done when** event schedules replay from a seed and paired experiments compare survival, migration and recovery with and without a disturbance.
 
-## 8. [Investigate social behaviour](phase-8.md)
+## 8. Investigate social behaviour
 
 Add memory, signalling and social interactions one at a time. Define observable measures of cooperation and group movement before running experiments. Keep lifetime learning, reinforcement learning and multi-agent learning optional.
 
 **Done when** runs with each capability enabled and disabled can be compared under matched conditions, with limitations and negative findings reported alongside any observed effects.
 
-## 9. [Benchmark and prepare a release](phase-9.md)
+## 9. Benchmark and prepare a release
 
 Profile CPU and memory use against the Phase 1 measurements. Optimize measured bottlenecks, considering Numba where useful. Prepare an interactive demo, installation guide, controls, example experiments and a license decision.
 

@@ -1,0 +1,6 @@
+[experiment]
+version = 1
+config = "../configs/phase3.toml"
+seeds = [42, 43, 44]
+validation = [21, 22]
+interval = 2000

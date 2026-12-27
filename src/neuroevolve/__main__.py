@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,6 +10,13 @@ from neuroevolve.research.experiments import compare, run_trial
 
 
 def main(argv: list[str] | None = None) -> None:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["experiment"]:
+        from neuroevolve.research.batch import command
+
+        command(argv[1:])
+        return
     parser = argparse.ArgumentParser(description="Run a NeuroEvolve simulation")
     parser.add_argument("--config")
     parser.add_argument("--seed", type=int)

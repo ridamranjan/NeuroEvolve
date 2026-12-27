@@ -46,22 +46,25 @@ def evaluate(
             engine.step()
             if not engine.creatures:
                 break
-        m = engine.metrics
-        efficiency, fitness = score(settings, engine.ticks, m.intake, m.offered)
-        results.append(
-            Outcome(
-                seed,
-                engine.ticks / config.tick_rate,
-                m.food,
-                m.water,
-                m.intake,
-                m.offered,
-                m.distance,
-                efficiency,
-                fitness,
-            )
-        )
+        results.append(outcome(engine))
     return results
+
+
+def outcome(engine: Engine) -> Outcome:
+    config = engine.config
+    m = engine.metrics
+    efficiency, fitness = score(config.evolution, engine.ticks, m.intake, m.offered)
+    return Outcome(
+        config.seed,
+        engine.ticks / config.tick_rate,
+        m.food,
+        m.water,
+        m.intake,
+        m.offered,
+        m.distance,
+        efficiency,
+        fitness,
+    )
 
 
 def summarize(rows: list[Outcome]) -> dict:
@@ -71,6 +74,58 @@ def summarize(rows: list[Outcome]) -> dict:
         "efficiency": mean(r.efficiency for r in rows),
         "outcomes": [asdict(r) for r in rows],
     }
+
+
+def finish_generation(
+    config: SimulationConfig,
+    generation: int,
+    cohort: list[Candidate],
+    scores: dict[int, dict],
+    selection: Random,
+    mutation: Random,
+) -> tuple[dict, list[Candidate], Candidate]:
+    settings = config.evolution
+    ranked = sorted(cohort, key=lambda c: (-scores[c.id]["fitness"], c.id))
+    leader = ranked[0]
+    children = (
+        breed(ranked, settings, selection, mutation)
+        if generation + 1 < settings.generations
+        else []
+    )
+    counts = Counter(pid for child in children for pid in child.parents)
+    genes = np.asarray([c.genome.genes for c in cohort])
+    ranges = {
+        name: [float(col.min()), float(col.max())]
+        for name, col in zip(
+            settings.traits, genes[:, genes.shape[1] - len(settings.traits) :].T, strict=True
+        )
+    }
+    bounds = np.array([leader.genome.layout.limits(i) for i in range(genes.shape[1])])
+    spread = np.std(genes, axis=0)
+    widths = bounds[:, 1] - bounds[:, 0]
+    diversity = float(np.divide(spread, widths, out=np.zeros_like(spread), where=widths > 0).mean())
+    evaluations = len(cohort) * len(settings.train_seeds)
+    summary = {
+        "generation": generation,
+        "best_id": leader.id,
+        "best": scores[leader.id]["fitness"],
+        "median": median(s["fitness"] for s in scores.values()),
+        "trait_ranges": ranges,
+        "diversity": diversity,
+        "evaluations": evaluations,
+        "candidates": [
+            dict(
+                id=c.id,
+                parents=c.parents,
+                elite=c.elite,
+                offspring=counts[c.id],
+                genes=c.genome.genes,
+                **scores[c.id],
+            )
+            for c in cohort
+        ],
+    }
+    return summary, children, leader
 
 
 def evolve(config: SimulationConfig) -> dict:
@@ -85,55 +140,17 @@ def evolve(config: SimulationConfig) -> dict:
     for generation in range(settings.generations):
         start = perf_counter()
         scores = {c.id: summarize(evaluate(config, c.genome, settings.train_seeds)) for c in cohort}
-        ranked = sorted(cohort, key=lambda c: (-scores[c.id]["fitness"], c.id))
-        leader = ranked[0]
+        summary, children, leader = finish_generation(
+            config, generation, cohort, scores, selection, mutation
+        )
+        history.append(summary)
         if scores[leader.id]["fitness"] > best:
             champion = leader
             best = scores[leader.id]["fitness"]
-        children = (
-            breed(ranked, settings, selection, mutation)
-            if generation + 1 < settings.generations
-            else []
-        )
-        counts = Counter(pid for child in children for pid in child.parents)
-        genes = np.asarray([c.genome.genes for c in cohort])
-        ranges = {
-            name: [float(col.min()), float(col.max())]
-            for name, col in zip(
-                settings.traits, genes[:, genes.shape[1] - len(settings.traits) :].T, strict=True
-            )
-        }
-        bounds = np.array([leader.genome.layout.limits(i) for i in range(genes.shape[1])])
-        spread = np.std(genes, axis=0)
-        widths = bounds[:, 1] - bounds[:, 0]
-        diversity = float(
-            np.divide(spread, widths, out=np.zeros_like(spread), where=widths > 0).mean()
-        )
-        evaluations = len(cohort) * len(settings.train_seeds)
-        history.append(
-            {
-                "generation": generation,
-                "best_id": leader.id,
-                "best": scores[leader.id]["fitness"],
-                "median": median(s["fitness"] for s in scores.values()),
-                "trait_ranges": ranges,
-                "diversity": diversity,
-                "evaluations": evaluations,
-                "candidates": [
-                    dict(
-                        id=c.id,
-                        parents=c.parents,
-                        elite=c.elite,
-                        offspring=counts[c.id],
-                        genes=c.genome.genes,
-                        **scores[c.id],
-                    )
-                    for c in cohort
-                ],
-            }
-        )
         seconds = perf_counter() - start
-        timing.append({"seconds": seconds, "evaluations_per_second": evaluations / seconds})
+        timing.append(
+            {"seconds": seconds, "evaluations_per_second": summary["evaluations"] / seconds}
+        )
         cohort = children
     assert champion is not None
     comparison = {
