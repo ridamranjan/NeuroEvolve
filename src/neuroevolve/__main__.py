@@ -1,6 +1,7 @@
 import argparse
 import json
 from dataclasses import replace
+from pathlib import Path
 
 from neuroevolve.core.config import SimulationConfig
 from neuroevolve.core.engine import Engine
@@ -15,13 +16,53 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--weight-seed", type=int, help="Neural initialization seed")
     parser.add_argument("--controller", choices=["random", "rule", "neural"])
     parser.add_argument("--headless", action="store_true")
-    parser.add_argument("--ticks", type=int, default=600, help="headless tick count")
+    parser.add_argument("--ticks", type=int, help="headless tick count (default 600)")
     parser.add_argument("--compare", action="store_true", help="Run all three modes headlessly")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--evolve", type=Path, metavar="REPORT", help="Write a new evolution JSON report"
+    )
+    group.add_argument(
+        "--champion", type=Path, help="Load selected controller from an evolution report"
+    )
+    parser.add_argument("--evolution-seed", type=int)
     args = parser.parse_args(argv)
-    if args.ticks < 0:
+    if args.ticks is not None and args.ticks < 0:
         parser.error("ticks must be non-negative")
     try:
         config = SimulationConfig.from_toml(args.config) if args.config else SimulationConfig()
+        if args.evolve or args.champion:
+            from neuroevolve.research.evolution import evolve, inherited, read_champion
+
+            if args.compare or args.controller or args.weight_seed is not None:
+                parser.error("Evolution and champion use their own controller parameters")
+        if args.evolution_seed is not None:
+            if not args.evolve:
+                parser.error("--evolution-seed requires --evolve")
+            config = replace(config, evolution=replace(config.evolution, seed=args.evolution_seed))
+        if args.evolve:
+            if args.seed is not None or args.population is not None or args.ticks is not None:
+                parser.error("Use the [evolution] table for scenario seeds, population and ticks")
+            args.evolve.parent.mkdir(parents=True, exist_ok=True)
+            if args.evolve.exists():
+                parser.error("Report already exists. Choose a new output path")
+            report = evolve(config)
+            with args.evolve.open("x", encoding="utf8") as output:
+                json.dump(report, output, allow_nan=False)
+            print(
+                json.dumps(
+                    {"champion_id": report["champion_id"], "comparison": report["comparison"]}
+                )
+            )
+            return
+        if args.ticks is None:
+            args.ticks = 600
+        network = None
+        if args.champion:
+            saved = json.loads(args.champion.read_text(encoding="utf8"))
+            if not isinstance(saved, dict):
+                parser.error("Expected a JSON evolution report")
+            config, network = inherited(config, read_champion(config, saved))
         if args.seed is not None:
             config = replace(config, seed=args.seed)
         if args.population is not None:
@@ -37,11 +78,11 @@ def main(argv: list[str] | None = None) -> None:
         if args.compare:
             print(json.dumps(compare(config, args.ticks)))
         elif args.headless:
-            print(json.dumps(run_trial(config, args.ticks)))
+            print(json.dumps(run_trial(config, args.ticks, network)))
         else:
             from neuroevolve.visualization.renderer import run
 
-            run(Engine(config))
+            run(Engine(config, network))
     except (OSError, ValueError, TypeError, RuntimeError, ImportError, OverflowError) as exc:
         parser.error(str(exc))
 

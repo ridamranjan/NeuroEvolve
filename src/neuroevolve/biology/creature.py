@@ -38,11 +38,14 @@ class Creature:
         self.hydration = min(self.genome.max_hydration, before + self.genome.water_gain)
         return self.hydration - before
 
-    def update(self, dt: float, distance: float, biome: str) -> None:
+    def update(self, dt: float, distance: float, biome: str, vision_cost: float = 0.0) -> None:
         """Charge actual travel and elapsed time, then apply damage for empty reserves."""
         g = self.genome
         self.age += dt
-        self.energy = max(0.0, self.energy - g.basal_rate * dt - distance * g.movement_cost)
+        self.energy = max(
+            0.0,
+            self.energy - (g.basal_rate + vision_cost * g.vision) * dt - distance * g.movement_cost,
+        )
         self.hydration = max(0.0, self.hydration - g.thirst_rate * dt * THIRST_FACTORS[biome])
         damage = 0.0
         if self.energy == 0:

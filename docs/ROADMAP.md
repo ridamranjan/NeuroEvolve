@@ -22,7 +22,9 @@ Define a common interface for local observations, internal state and actions. Co
 
 Compare stationary and moving decisions across network initializations. Verify collision response, independent requests and energy costs without adding survival rules.
 
-## 3. [Evolve fixed networks and traits](phase-3.md)
+## 3. [Evolve fixed networks and traits](phase-3.md) (complete)
+
+See the [generation results and independent evaluations](phase-3-results.md).
 
 Encode neural weights and a small set of traits with measurable costs. Define fitness, selection, crossover, mutation and inheritance. Track parentage, reproductive success and diversity across generations.
 

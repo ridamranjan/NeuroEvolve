@@ -6,7 +6,7 @@ The CLI loads immutable SimulationConfig settings. Engine.reset reconstructs the
 
 1. Regenerate due food, then gather local observations from the spatial hash. Each controller chooses a relative turn and throttle before any creature moves.
 2. Resolve in ascending creature ID order. Limit radians turned and distance travelled by the genome and timestep. Sweep circles against rocks and clamp to boundaries. Honor explicit intake requests on contact up to capacity. The rule controller requests intake below 80% reserve. Earlier IDs win contested meals.
-3. For dt = 1 / tick_rate seconds, subtract basal_rate × dt + movement_cost × actual distance from energy. Subtract thirst_rate × dt times 0.8 in forest, 1 in grassland or 1.5 in desert from hydration. Clamp reserves at zero. Each empty reserve costs its damage rate × dt in health. Remove creatures at zero health or lifespan and average survival over completed lives.
+3. For dt = 1 / tick_rate seconds, subtract (basal_rate + vision_cost × vision) × dt + movement_cost × actual distance from energy. Subtract thirst_rate × dt times 0.8 in forest, 1 in grassland or 1.5 in desert from hydration. Clamp reserves at zero. Each empty reserve costs its damage rate × dt in health. Remove creatures at zero health or lifespan and average survival over completed lives.
 4. Record tick duration and counts. Rendering reads state without drawing random numbers.
 
 ## Phase 2 controller contract
@@ -30,6 +30,26 @@ The five outputs in order are turn, movement, eat, drink and rest. Turn spans �
 Default widths are 13 → 16 → 5. The hidden list accepts up to 16 widths of 1–1024, including an empty list for a direct projection. Each layer computes W x + b. Seed 23 initializes normal weights with standard deviation 1 / sqrt(input width) and normal biases with standard deviation 0.1, or zero biases when disabled. Hidden activations support tanh and ReLU. The output uses tanh, takes the positive parts of movement and rest, and sets eat and drink for positive values. Zero outputs give no action.
 
 For the unit test, one ReLU unit uses only energy 0.5. Its output is max(0, 2 × 0.5 − 0.25) = 0.75. Output weights (1, −1, 0, 0, 0) and biases (0, 0, 1, −1, 0) produce logits (0.75, −0.75, 1, −1, 0). The request turns by 0.635 of the limit, requests no translation because its movement output is negative and requests food only.
+
+## Fixed-topology evolution
+
+Version 1 stores immutable numeric tuples. Layout metadata records version, hidden widths, activation, bias flag, ordered trait names, bounds and derived length. The Phase 2 sensor and action orders are fixed. For each adjacent pair of widths n and m, append the m × n weight matrix in row-major order, then m biases when enabled. Disabled biases decode to zeros. Append the named trait values in configuration order. The example 13 → 16 → 5 network contains 208 + 16 + 80 + 5 network genes and three traits, 312 numbers in total. Parameters are bounded to [−5, 5]. Decoding creates independent read-only arrays.
+
+| Eligible trait | Range | Simulation effect |
+| --- | --- | --- |
+| speed | 24–48 units/s | Actual travel costs movement_cost per unit |
+| vision | 60–120 units | Sensing costs vision_cost × vision energy/s |
+| basal_rate | 0.8–1.2 energy/s | Continuous energy expenditure, including rest |
+
+The [example](../configs/phase3.toml) lists the evolution defaults except that vision_cost is 0.002 instead of 0 for compatibility with older scenarios. It uses 10 ticks/s and one viewer creature. Use a subset of the three names or an empty array to evolve only parameters. The traits table can narrow their bounds. Other traits are sampled identically per scenario. Basal demand has no compensating benefit in this model, so low values may be favored.
+
+### Evaluation and selection
+
+Each training seed initializes a fresh map with one creature. Survival fraction S is completed ticks through death divided by the tick cap, at most one. No further ticks accrue after death. Efficiency E is credited energy and hydration points divided by total potential points in successful meals and drinks, or zero without intake. It measures refill utilization, not total calories acquired. Fitness is the mean over seeds of S × (survival_weight + efficiency_weight × E). With 600 of 1,200 ticks, 6 credited points from 10 offered and weights 1 and 0.1, the score is 0.5 × 1.06 = 0.53. Immediate death before any tick scores zero. A full-length run with no intake scores 1. There is no reward for specific actions, paths or movement.
+
+Initialization, selection including crossover, and mutation use separate streams derived from the evolution seed. Environment and controller randomness remain separate. Rank by descending mean fitness then ascending ID. Copy elites unchanged under new IDs. Sample tournaments without replacement, excluding the first parent from the second tournament. Uniform crossover independently chooses each gene from either parent. Without crossover a single parent supplies the genes. Each nonelite gene independently mutates with the configured probability by adding Gaussian noise with standard deviation sigma times its permitted span, then clipping. Parent counts include elite copies and credit both crossover parents. Final candidates have zero children.
+
+The champion is the best training candidate across all generations, with earliest ID winning ties. Held-out seeds are evaluated only after selection. Both baselines receive the same inherited trait values and maps as that champion. JSON history contains genes, parent IDs, elite status, offspring counts, per-seed outcomes and aggregates. Diversity is the mean population standard deviation per gene divided by its allowed span, with zero for fixed genes. Timing is stored separately.
 
 ## Longer-term design
 

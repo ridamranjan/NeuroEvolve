@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 @dataclass(slots=True)
 class Metrics:
+    intake: float = 0
+    offered: float = 0
     distance: float = 0
     decision_seconds: float = 0
     decisions: int = 0

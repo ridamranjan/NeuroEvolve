@@ -6,6 +6,7 @@ from types import MappingProxyType
 from typing import Self
 
 from neuroevolve.biology.genome import validate_ranges
+from neuroevolve.evolution.settings import EvolutionConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +69,7 @@ class SimulationConfig:
     initial_obstacles: int = 30
     cell_size: int = 48
     regen_seconds: int = 10
+    evolution: EvolutionConfig = field(default_factory=EvolutionConfig)
     controller: ControllerConfig = ControllerConfig()
     traits: Mapping[str, tuple[float, float]] = field(default_factory=dict, hash=False)
 
@@ -87,21 +89,27 @@ class SimulationConfig:
         if not isinstance(settings, dict):
             raise TypeError(f"{path}: expected a [simulation] table")
 
-        extra = document.keys() - {"simulation", "traits", "controller"}
+        extra = document.keys() - {"simulation", "traits", "controller", "evolution"}
         if extra:
             raise ValueError(f"{path}: unknown top-level keys: {', '.join(sorted(extra))}")
 
         unknown = settings.keys() - {field.name for field in fields(cls)} | (
-            {"traits", "controller"} & settings.keys()
+            {"traits", "controller", "evolution"} & settings.keys()
         )
         if unknown:
             raise ValueError(f"{path}: unknown simulation settings: {', '.join(sorted(unknown))}")
 
+        evolution = document.get("evolution", {})
+        if not isinstance(evolution, dict):
+            raise TypeError("Expected [evolution] table")
         controller = document.get("controller", {})
         if not isinstance(controller, dict):
             raise TypeError("Expected [controller] table")
         return cls(
-            **settings, traits=document.get("traits", {}), controller=ControllerConfig(**controller)
+            **settings,
+            evolution=EvolutionConfig(**evolution),
+            traits=document.get("traits", {}),
+            controller=ControllerConfig(**controller),
         )
 
     def __post_init__(self) -> None:
@@ -120,6 +128,8 @@ class SimulationConfig:
             "initial_obstacles",
         )
 
+        if not isinstance(self.evolution, EvolutionConfig):
+            raise TypeError("Expected EvolutionConfig")
         if not isinstance(self.controller, ControllerConfig):
             raise TypeError("Expected ControllerConfig")
         if not isinstance(self.traits, Mapping):
@@ -133,7 +143,7 @@ class SimulationConfig:
 
         # 1. Runtime Type Validation (covers all fields, including seed)
         for field_info in fields(self):
-            if field_info.name in ("traits", "controller"):
+            if field_info.name in ("traits", "controller", "evolution"):
                 continue
             value = getattr(self, field_info.name)
             if isinstance(value, bool) or not isinstance(value, int):

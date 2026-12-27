@@ -111,6 +111,8 @@ class Renderer:
             v = trace.inputs
             mode = engine.config.controller.mode
             label = "Neural (untrained)" if mode == "neural" else mode.capitalize()
+            if engine.custom_controller and mode == "neural":
+                label = "Neural (loaded)"
             self.text(18, 568, label + "  /  Inputs", ACCENT)
             self.text(18, 590, f"Energy {v.energy:.2f}   Water {v.hydration:.2f}")
             self.text(18, 612, f"Health {v.health:.2f}   Blocked {int(v.blocked)}")

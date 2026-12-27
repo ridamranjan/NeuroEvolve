@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 2.1 is playable. Compare random, rule-based and untrained NumPy controllers in the same seeded world. Training and evolution remain future work.
+> Phase 3 supports fixed-topology neuroevolution. Evaluate inherited neural weights and traits against random and rule-based controllers on held-out maps.
 
 ## Overview
 
@@ -85,8 +85,7 @@ See the [full roadmap](docs/ROADMAP.md) for completion criteria and the [Phase 1
 
 - [x] **Phase 1** — Build the first playable simulation
 - [x] **Phase 2** — Compare controllers
-- [x] **Phase 2.1** — Validate movement, rest and collision response
-- [ ] **Phase 3** — Evolve fixed networks and traits
+- [x] **Phase 3** — Evolve fixed networks and traits
 - [ ] **Phase 4** — Make experiments repeatable
 - [ ] **Phase 5** — Evolve network topology
 - [ ] **Phase 6** — Diversify the ecosystem
@@ -125,6 +124,20 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
+
+### Phase 3 evolution
+
+Use the [small configuration](configs/phase3.toml) to evolve eight candidates over three generations, then watch the champion on held-out map 31. Choose a fresh output filename for each run. Evolution runs headlessly.
+
+```powershell
+python -m neuroevolve --config configs/phase3.toml --evolve data/example.json
+python -m neuroevolve --config configs/phase3.toml --champion data/example.json --seed 31
+python -m neuroevolve --config configs/phase3.toml --champion data/example.json --seed 31 --headless --ticks 1200
+```
+
+Use `--evolution-seed 43` with `--evolve` to change initialization and breeding while keeping the scenario seeds fixed. Use the same TOML when loading a champion to retain the original environment and costs. The viewer runs the saved policy. Each candidate is evaluated alone and breeding happens between generations.
+
+The [Phase 3 measurements](docs/phase-3-results.md) include raw trial definitions, generation times and held-out comparisons. Across three short runs the selected networks beat random on mean survival once. The rule controller survived longer in all three. See the [genome and fitness reference](docs/ARCHITECTURE.md#fixed-topology-evolution) for the exact objective. Run `python -m pytest -q` to check inheritance, mutation limits, repeatability and saved network reconstruction.
 
 ### Phase 2 controller comparison
 

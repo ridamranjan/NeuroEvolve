@@ -17,6 +17,7 @@ class Engine:
 
     def __init__(self, config: SimulationConfig, controller: Controller | None = None):
         self.config = config
+        self.custom_controller = controller is not None
         if controller is None:
             match config.controller.mode:
                 case "neural":
@@ -81,7 +82,8 @@ class Engine:
                     and c.energy < g.max_energy
                     and self.world.consume(obj)
                 ):
-                    c.eat()
+                    self.metrics.intake += c.eat()
+                    self.metrics.offered += g.food_gain
                     ate = True
                     self.metrics.food += 1
                 if (
@@ -91,10 +93,11 @@ class Engine:
                     and c.hydration < g.max_hydration
                     and self.world.consume(obj)
                 ):
-                    c.drink()
+                    self.metrics.intake += c.drink()
+                    self.metrics.offered += g.water_gain
                     drank = True
                     self.metrics.water += 1
-        c.update(self.dt, distance, self.world.biome(x))
+        c.update(self.dt, distance, self.world.biome(x), self.config.evolution.vision_cost)
         return Action(
             action.turn,
             min(action.throttle, distance / (g.speed * self.dt)),
