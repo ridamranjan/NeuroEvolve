@@ -48,7 +48,20 @@ def snapshot(e: DynamicEcosystem) -> dict:
     config.update(
         controller=asdict(cfg.controller), evolution=asdict(cfg.evolution), traits=dict(cfg.traits)
     )
+    from neuroevolve.simulation.social import Society
+
+    extra = {}
+    if isinstance(e, Society):
+        extra["society"] = {
+            "settings": asdict(e.social),
+            "memory": sorted(e.memory.items()),
+            "messages": sorted(e.messages.items()),
+            "history": e.history,
+            "stats": e.stats,
+            "pending": e.pending,
+        }
     return {
+        **extra,
         "version": 1,
         "config": config,
         "eco": asdict(e.eco),
@@ -120,7 +133,25 @@ def resume(path: Path) -> DynamicEcosystem:
         )
         settings = d["climate"]
         settings["events"] = tuple(Event(**r) for r in settings["events"])
-        e = DynamicEcosystem(SimulationConfig(**config), Ecology(**d["eco"]), Climate(**settings))
+        args = SimulationConfig(**config), Ecology(**d["eco"]), Climate(**settings)
+        if "society" in d:
+            from neuroevolve.simulation.social import Social, Society
+
+            state = d["society"]
+            e = Society(*args, Social(**state["settings"]))
+            e.memory = {k: tuple(v) for k, v in state["memory"]}
+            e.messages = {k: tuple(v) for k, v in state["messages"]}
+            e.history = state["history"]
+            e.stats = state["stats"]
+            e.pending = [tuple(pair) for pair in state["pending"]]
+            for event in e.history:
+                if event.get("action") is not None:
+                    event["action"] = Action(*event["action"])
+                if "memory" in event:
+                    event["memory"] = tuple(event["memory"])
+                e.remember_event(event)
+        else:
+            e = DynamicEcosystem(*args)
         e.metrics = Metrics(**d["metrics"])
         e.creatures = [restore_animal(row, e) for row in d["population"]]
         e.log = Ledger(**d["ledger"])

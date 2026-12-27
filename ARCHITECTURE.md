@@ -218,6 +218,44 @@ temporary effects at the last processed tick. Use the same software version. Tim
 measure wall time and vary. The renderer reads these overlays without advancing any stream.
 The JSON report records actual footprints, rain draws and changes to active event intensities.
 
+## Phase 8 social controller contract
+
+The [group preset](configs/phase8-group.toml) and [scarce shared resources preset](configs/phase8-shared.toml)
+extend a dynamic neural scenario. With `enabled = false` the Phase 7 layout and decisions remain
+unchanged. The matched baseline instead uses the same 27 inputs and 13 outputs as every social
+trial and masks unavailable channels. These networks require their own chromosomes.
+
+### Information and timing
+
+1. Before movement, find at most eight nearest other living creatures within `radius` (64 world
+   units by default), including the boundary. Rank by center distance, then ID. The spatial
+   query may scan more bodies in crowded cells. No creature gets global counts, IDs, other
+   brains, directed targets, future actions or a meaning for any token.
+2. A sender has one active broadcast. A token emitted at zero-based tick t is eligible on
+   ticks t+1 through t+`lifetime` (default 2, maximum 32). A new emission replaces it after
+   all decisions. Silence leaves it until expiry. Death removes the broadcast. Range uses
+   current positions. Select the first eligible neighbour, or in the shuffled control take
+   a uniform random first choice among local broadcasts keyed by seed, tick and receiver.
+   A lone message is unchanged. The same broadcast can reach multiple receivers and ticks.
+3. Append four private memory slots and three one-hot token inputs to the Phase 7 observation.
+   Missing inputs are zero. Memory capacity is 0–4 (default 4), initialized at birth and
+   episode reset to `initial` (default 0, range −1 to 1). The first five tanh outputs retain
+   the original action mapping. The next four overwrite enabled memory slots for the next
+   decision. The largest positive of three scores selects a token, ties favour the first.
+   The final positive output sets the fraction of a possible transfer. There are no social
+   rewards, prescribed responses or lifetime weight updates.
+4. After movement and feeding, living senders pay `cost` (0.02 energy per broadcast) if
+   affordable. Offers resolve in creature ID order to the nearest other living animal within
+   `contact` (18 units). Debit up to `amount` (0.5 energy) times the offer, limited by donor
+   reserves before incoming gifts and recipient headroom. Credit `efficiency` (0.8) times
+   the debit and book the difference as loss. Metabolism and reproduction follow.
+5. Reports log sends, deliveries with prior memory and requested action, transfers and the
+   recipient's next action and energy after feeding. A follow-up counts once per transfer.
+   Dead recipients contribute zero energy. Final-tick transfers lack follow-up and are excluded
+   from those means. Checkpoints retain memory, broadcasts, pending follow-ups and histories
+   alongside climate state. The inspector shows three recent events per creature.
+   Historical logs grow with run length and are never controller inputs.
+
 ## Longer-term design
 
 The diagrams, storage schema and protocols below describe proposed extensions.

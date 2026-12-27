@@ -58,11 +58,12 @@ Dynamic runs include regional rainfall, day and night, seasons, warming, drought
 
 **Verified** through static regression, mid-event checkpoint replay and paired comparisons of survival, biome transitions, depletion and recovery.
 
-## 8. Investigate social behaviour
+## 8. Investigate social behaviour (complete)
 
-Add memory, signalling and social interactions one at a time. Define observable measures of cooperation and group movement before running experiments. Keep lifetime learning, reinforcement learning and multi-agent learning optional.
-
-**Done when** runs with each capability enabled and disabled can be compared under matched conditions, with limitations and negative findings reported alongside any observed effects.
+Added bounded memory, delayed local signals, optional energy sharing and replay.
+[Matched trials](README.md#phase-8-memory-and-local-signals) include shuffled-message
+and common-resource controls. The short trials did not establish cooperation.
+Lifetime learning and reinforcement learning remain optional future studies.
 
 ## 9. Benchmark and prepare a release
 

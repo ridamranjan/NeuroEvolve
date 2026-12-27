@@ -9,8 +9,12 @@ from neuroevolve.simulation.climate import DynamicEcosystem, scenario
 from neuroevolve.storage.climate import resume, save
 
 
-def command(argv: list[str]) -> None:
-    parser = argparse.ArgumentParser(prog="neuroevolve climate")
+def command(argv: list[str], *, social: bool = False) -> None:
+    from neuroevolve.research.social import compare_social
+    from neuroevolve.simulation.social import Society, preset
+
+    mode = "social" if social else "climate"
+    parser = argparse.ArgumentParser(prog=f"neuroevolve {mode}")
     sub = parser.add_subparsers(dest="mode", required=True)
     for name in ("run", "resume", "pair"):
         p = sub.add_parser(name)
@@ -18,7 +22,8 @@ def command(argv: list[str]) -> None:
         p.add_argument("--ticks", type=int, default=600)
         p.add_argument("--output", type=Path)
         if name == "pair":
-            p.add_argument("--event", type=int, default=0)
+            if not social:
+                p.add_argument("--event", type=int, default=0)
             p.add_argument("--seeds", type=int, nargs="+", default=[49, 50, 51])
         else:
             p.add_argument("--headless", action="store_true")
@@ -37,10 +42,20 @@ def command(argv: list[str]) -> None:
         ):
             parser.error("Choose separate paths for report and checkpoint")
         if a.mode == "pair":
-            data = compare(*scenario(a.source), a.event, a.seeds, a.ticks)
+            if social:
+                data = compare_social(*preset(a.source), a.seeds, a.ticks)
+            else:
+                data = compare(*scenario(a.source), a.event, a.seeds, a.ticks)
             summary = {k: v for k, v in data.items() if k != "runs"}
         else:
-            e = resume(a.source) if a.mode == "resume" else DynamicEcosystem(*scenario(a.source))
+            if a.mode == "resume":
+                e = resume(a.source)
+                if isinstance(e, Society) != social:
+                    parser.error("Checkpoint belongs to a different simulation mode")
+            elif social:
+                e = Society(*preset(a.source))
+            else:
+                e = DynamicEcosystem(*scenario(a.source))
             if a.headless:
                 for _ in range(a.ticks):
                     e.step()

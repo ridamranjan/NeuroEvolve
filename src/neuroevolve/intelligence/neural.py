@@ -19,8 +19,9 @@ class NeuralController:
         layers: tuple[Layer, ...] | None = None,
         *,
         inputs: int = len(Observation._fields),
+        outputs: int = len(Action._fields),
     ):
-        widths = (inputs, *config.hidden, len(Action._fields))
+        widths = (inputs, *config.hidden, outputs)
         rng = np.random.default_rng(config.weight_seed)
         self.activation = config.activation
         if layers is not None and len(layers) != len(widths) - 1:

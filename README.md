@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 7 adds seasons, regional weather, temporary disturbances and matched experiments in the continuous ecosystem.
+> Phase 8 adds private neural memory, local signals and optional energy transfers to the seasonal ecosystem.
 
 ## Overview
 
@@ -90,7 +90,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 5** - Evolve network topology
 - [x] **Phase 6** - Diversify the ecosystem
 - [x] **Phase 7** - Introduce environmental change
-- [ ] **Phase 8** - Investigate social behaviour
+- [x] **Phase 8** - Investigate social behaviour
 - [ ] **Phase 9** - Benchmark and prepare a release
 
 ## Research methodology
@@ -124,6 +124,72 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. The original simulation uses three biome bands and has no births. Use an ecosystem preset for continuous reproduction.
+
+### Phase 8 memory and local signals
+
+Select a creature to see memory, outgoing token and recent interactions. Use Space to pause
+and N to advance one tick. Resume a checkpoint without `--headless` to inspect its continuation.
+Use fresh output paths for each run.
+
+```powershell
+python -m neuroevolve social run configs/phase8-group.toml
+python -m neuroevolve social run configs/phase8-shared.toml --headless --ticks 130 --checkpoint data/phase-8/active.bin
+python -m neuroevolve social resume data/phase-8/active.bin --headless --ticks 110 --output data/phase-8/replay.json
+python -m neuroevolve social pair configs/phase8-group.toml --ticks 240 --seeds 49 50 51 --output data/phase-8/movement.json
+python -m neuroevolve social pair configs/phase8-shared.toml --ticks 240 --seeds 49 50 51 --output data/phase-8/scarcity.json
+python benchmarks/phase8.py
+python -m pytest -q --basetemp=.pytest_cache/social-tests
+```
+
+[Controller contract and defaults](ARCHITECTURE.md#phase-8-social-controller-contract)
+describe timing and costs. Set `capacity = 0` to disable memory, `signals = false` for
+silence, or `sharing = false` to prevent transfers. Networks determine memory writes,
+signal content, transfer requests and movement. No target behaviour earns a reward.
+
+#### Matched social experiments
+
+The group scenario has 110 plant patches and 20 water sources. The shared-resource scenario
+has 12 and 3. Both start with 40 herbivores, no predators and a 640 × 384 map.
+Each seed fixes terrain, weather and founder networks within a scenario. Every arm runs
+240 ticks at 10 Hz. The baseline permits transfers with memory and signalling disabled.
+Memory-only and signals-only enable one capability each. Combined enables both. Two further
+arms randomize the choice of local message or disable transfers while retaining common resources.
+
+Alignment is mean cosine similarity of actual displacement with the closest neighbour
+within 64 units at tick start, excluding pairs with either stationary. Distance averages
+nearest-neighbour separation where a neighbour is present. Pairs are directed. Transfer
+frequency counts successful transfers per 1,000 creature decisions. Missing measurements
+are null and only complete seed pairs contribute to differences and standard errors.
+
+The table gives the directional hypotheses and measured paired differences ± standard error
+over seeds 49, 50 and 51. Each row subtracts the comparison arm from the first arm.
+
+| Hypothesis | Comparison | Group | Shared resources |
+| --- | --- | ---: | ---: |
+| Memory increases alignment | Memory vs baseline | −0.036 ± 0.123 | −0.066 ± 0.058 |
+| Signals reduce distance | Signals vs baseline | +1.02 ± 0.87 | −0.67 ± 0.75 |
+| Both increase transfer frequency | Combined vs baseline | −33.11 ± 10.73 | −10.13 ± 23.30 |
+| Intact signals improve alignment | Combined vs shuffled | −0.006 ± 0.047 | −0.033 ± 0.044 |
+| Transfers increase final mean energy | Combined vs sharing disabled | +0.02 ± 1.27 | −0.85 ± 0.84 |
+
+In the combined arms, all recipients with observed next-tick outcomes survived to that
+measurement. Mean recipient energy was 55.06 in the group scenario and 52.44 with scarce
+resources. The no-transfer arm has no recipients. These short runs with initially random
+weights give no consistent evidence of coordinated movement. Delivery alone cannot establish
+a behavioural response or cooperation. Signal costs can affect the baseline comparison,
+and shuffling cannot change a single available token.
+
+#### Density benchmark
+
+Measured on the group map over 100 ticks with seed 49. Four memory values took 168 bytes
+per animal in Python 3.12 including the tuple and floats, excluding indexes and history.
+Broadcasts can be received by multiple creatures and persist for two ticks.
+
+| Founders | Broadcasts | Deliveries | Mean ms/tick |
+| ---: | ---: | ---: | ---: |
+| 20 | 1,856 | 951 | 1.27 |
+| 40 | 3,653 | 3,299 | 2.49 |
+| 80 | 7,295 | 7,328 | 5.06 |
 
 ### Phase 7 dynamic environments
 

@@ -278,17 +278,23 @@ class Ecosystem(Engine):
                 break
         return babies
 
+    def choose(self, views: list[Observation]) -> list[Action]:
+        neural = self.config.controller.mode == "neural" and not self.custom_controller
+        return [
+            (c.brain if neural else self.controller).decide(v, self.policy_rng).bounded()
+            for c, v in zip(self.creatures, views, strict=True)
+        ]
+
+    def interact(self) -> None:
+        """Optional simultaneous requests resolve after feeding, before metabolism."""
+
     def step(self) -> None:
         start = perf_counter()
         self.replenish()
         self.index()
         views = [self.observe(c) for c in self.creatures]
         before = perf_counter()
-        neural = self.config.controller.mode == "neural" and not self.custom_controller
-        actions = [
-            (c.brain if neural else self.controller).decide(v, self.policy_rng).bounded()
-            for c, v in zip(self.creatures, views, strict=True)
-        ]
+        actions = self.choose(views)
         self.metrics.decision_seconds += perf_counter() - before
         self.metrics.decisions += len(actions)
         distances = [self.move(c, a) for c, a in zip(self.creatures, actions, strict=True)]
@@ -318,6 +324,7 @@ class Ecosystem(Engine):
                     a.turn, d / (scale * c.genome.speed * self.dt), ate, drank, float(a.resting)
                 ),
             )
+        self.interact()
         for c, d in zip(self.creatures, distances, strict=True):
             if c.alive:
                 self.metabolize(c, d)
@@ -348,6 +355,8 @@ class Ecosystem(Engine):
                     "adaptation_cost",
                     "birth_loss",
                     "burned",
+                    "signal_cost",
+                    "sharing_loss",
                 )
             )
         )

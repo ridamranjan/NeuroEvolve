@@ -1,0 +1,20 @@
+[base]
+preset = "phase7-seasonal.toml"
+population = 40
+predators = 0
+food = 12
+water = 3
+
+[social]
+enabled = true
+capacity = 4
+initial = 0.0
+signals = true
+radius = 64
+lifetime = 2
+cost = 0.02
+shuffle = false
+sharing = true
+contact = 18
+amount = 0.5
+efficiency = 0.8

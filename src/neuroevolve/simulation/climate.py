@@ -36,9 +36,11 @@ def scenario(path: Path) -> tuple[SimulationConfig, Ecology, Climate]:
 
 
 class DynamicEcosystem(Ecosystem):
+    dynamic_layout = ClimateLayout
+
     def __init__(self, config: SimulationConfig, eco: Ecology, climate: Climate):
         self.climate = climate
-        self.layout_type = ClimateLayout if climate.enabled else Layout
+        self.layout_type = self.dynamic_layout if climate.enabled else Layout
         super().__init__(config, eco)
 
     def reset(self) -> None:

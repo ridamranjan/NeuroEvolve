@@ -188,6 +188,22 @@ class Renderer:
                     self.text(1100, 300 + i * 22, f"{getattr(c.genome, field.name):.4g}")
 
         if inspected is not None and inspected.id in engine.decisions:
+            if getattr(engine, "social", None) and engine.social.enabled:
+                uid = inspected.id
+                memory = " ".join(f"{x:+.2f}" for x in engine.memory[uid]) or "off"
+                packet = engine.messages.get(uid)
+                token = packet[1] if packet else "silent"
+                pg.draw.rect(screen, "#192930", (0, 480, 900, 80))
+                self.text(12, 484, f"Memory   {memory}     Outgoing   {token}", ACCENT)
+                for line, event in enumerate(engine.latest(uid)):
+                    detail = f"Tick {event['tick']}   {event['kind']}   #{event['sender']}"
+                    if event["receiver"] is not None:
+                        detail += f" to #{event['receiver']}"
+                    if "token" in event:
+                        detail += f"   token {event['token']}"
+                    if "cost" in event:
+                        detail += f"   cost {event['cost']:.3f}"
+                    self.text(12, 507 + line * 17, detail)
             trace = engine.decisions[inspected.id]
             v = trace.inputs
             mode = engine.config.controller.mode
