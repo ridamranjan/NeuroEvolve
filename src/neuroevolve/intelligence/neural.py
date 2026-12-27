@@ -13,8 +13,14 @@ type Layer = tuple[np.ndarray, np.ndarray]
 
 
 class NeuralController:
-    def __init__(self, config: ControllerConfig, layers: tuple[Layer, ...] | None = None):
-        widths = (len(Observation._fields), *config.hidden, len(Action._fields))
+    def __init__(
+        self,
+        config: ControllerConfig,
+        layers: tuple[Layer, ...] | None = None,
+        *,
+        inputs: int = len(Observation._fields),
+    ):
+        widths = (inputs, *config.hidden, len(Action._fields))
         rng = np.random.default_rng(config.weight_seed)
         self.activation = config.activation
         if layers is not None and len(layers) != len(widths) - 1:
@@ -36,7 +42,7 @@ class NeuralController:
 
     def forward(self, inputs: Observation | np.ndarray) -> np.ndarray:
         x = np.asarray(inputs, dtype=float)
-        if x.shape != (len(Observation._fields),) or not np.isfinite(x).all():
+        if x.shape != (self.layers[0][0].shape[1],) or not np.isfinite(x).all():
             raise ValueError("Invalid observation")
         with np.errstate(over="raise", invalid="raise"):
             try:

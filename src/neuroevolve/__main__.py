@@ -12,6 +12,11 @@ from neuroevolve.research.experiments import compare, run_trial
 def main(argv: list[str] | None = None) -> None:
     if argv is None:
         argv = sys.argv[1:]
+    if argv[:1] == ["climate"]:
+        from neuroevolve.simulation.climate_cli import command
+
+        command(argv[1:])
+        return
     if argv[:1] == ["experiment"]:
         from neuroevolve.research.batch import command
 

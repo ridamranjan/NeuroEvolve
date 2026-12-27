@@ -35,6 +35,7 @@ class Habitat(World):
             end += weight
             for cell in path[round(len(path) * start / 100) : round(len(path) * end / 100)]:
                 self.tiles[cell] = name
+        self.closed: set[Cell] = set()
         self.barriers = {}
         river = self.cols // 2
         bridge = rng.randrange(1, self.rows - 1)
@@ -131,11 +132,17 @@ class Habitat(World):
         steps = max(1, ceil(hypot(dx, dy) / r))
         for _ in range(steps):
             nx, ny = x + dx / steps, y + dy / steps
-            if self.clear(role, nx, ny, r):
+            origin = self.cell(x, y)
+
+            def permitted(px: float, py: float, origin: Cell = origin) -> bool:
+                cell = self.cell(px, py)
+                return (cell not in self.closed or cell == origin) and self.clear(role, px, py, r)
+
+            if permitted(nx, ny):
                 x, y = nx, ny
-            elif self.clear(role, nx, y, r):
+            elif permitted(nx, y):
                 x = nx
-            elif self.clear(role, x, ny, r):
+            elif permitted(x, ny):
                 y = ny
             else:
                 break

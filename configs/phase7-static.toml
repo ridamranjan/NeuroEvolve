@@ -1,0 +1,5 @@
+[base]
+preset = "phase6-mixed.toml"
+
+[climate]
+enabled = false

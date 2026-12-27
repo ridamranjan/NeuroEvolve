@@ -68,6 +68,7 @@ class Renderer:
         screen.set_clip((0, 0, *VIEW))
         width, height = engine.config.world_width, engine.config.world_height
         ecology = hasattr(engine, "eco")
+        weather = getattr(engine, "weather", None)
         if ecology:
             world = engine.world
             for (i, j), biome in world.tiles.items():
@@ -75,6 +76,16 @@ class Renderer:
                 x, y = camera.project(i * world.dx, j * world.dy)
                 right, bottom = camera.project((i + 1) * world.dx, (j + 1) * world.dy)
                 pg.draw.rect(screen, TERRAIN[terrain], (x, y, right - x, bottom - y))
+                if weather and weather.tick >= 0:
+                    v = weather.local[i, j]
+                    for inset, (level, color) in enumerate(
+                        ((v.drought, "#ffc957"), (v.flood, "#47ceff"), (v.fire, "#ff5435"))
+                    ):
+                        if level:
+                            rect = pg.Rect(x, y, right - x, bottom - y).inflate(
+                                -6 * inset, -6 * inset
+                            )
+                            pg.draw.rect(screen, color, rect, 1 + round(2 * level))
                 if world.tiles.get((i - 1, j)) != biome:
                     pg.draw.line(screen, "#b0c9bd", (x, y), (x, bottom))
                 if world.tiles.get((i, j - 1)) != biome:
@@ -95,7 +106,7 @@ class Renderer:
         for obj in engine.world.objects:
             if ecology and obj.kind == "rock":
                 continue
-            if obj.available or obj.kind != "food":
+            if obj.available:
                 pg.draw.circle(
                     screen,
                     COLORS[obj.kind],
@@ -114,6 +125,16 @@ class Renderer:
             pg.draw.circle(screen, ROLES[c.role] if ecology else INK, (x, y), r)
             tip = (x + math.cos(c.heading) * (r + 3), y + math.sin(c.heading) * (r + 3))
             pg.draw.line(screen, "#172327", (x, y), tip, 2)
+        if weather and weather.tick >= 0:
+            from neuroevolve.world.weather import SEASONS
+
+            day, season, light, _ = weather.calendar(weather.tick)
+            events = "  ".join(
+                f"{weather.settings.events[i].kind} {level:.0%}"
+                for i, level in weather.active.items()
+            )
+            pg.draw.rect(screen, "#192930", (0, 0, 900, 28))
+            self.text(12, 5, f"Day {day + 1}   {SEASONS[season]}   Light {light:.0%}    {events}")
         screen.set_clip(None)
 
         pg.draw.rect(screen, "#192930", (900, 0, 280, SIZE[1]))
@@ -178,7 +199,10 @@ class Renderer:
             self.text(18, 568, label + "  /  Inputs", ACCENT)
             self.text(18, 590, f"Energy {v.energy:.2f}   Water {v.hydration:.2f}")
             self.text(18, 612, f"Health {v.health:.2f}   Blocked {int(v.blocked)}")
-            self.text(18, 635, "Click empty space for controls", MUTED)
+            if weather:
+                self.text(18, 635, f"Local rain {v.rain:.0%}   Warming {v.warming:.0%}", MUTED)
+            else:
+                self.text(18, 635, "Click empty space for controls", MUTED)
             self.text(276, 568, "Target     Range     Angle / pi", ACCENT)
             for i, kind in enumerate(("food", "water", "rock")):
                 seen, distance, angle = v[4 + 3 * i : 7 + 3 * i]

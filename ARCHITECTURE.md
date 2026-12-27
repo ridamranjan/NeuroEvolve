@@ -178,6 +178,46 @@ Each additional trait ranges from zero to one and costs 0.06 × its value in ene
 
 Every founder receives a distinct sampled fixed network. Existing chromosome crossover and bounded mutation handle the network and configured evolved genes. Other body fields and adaptations independently choose either parent's value, then apply the same mutation probability and Gaussian scale within their bounds. Both parents must have the same role. Neural controllers never receive fitness, ancestry or role as instructions. Reproduction is automatic physiology independent of the action vector. The catalogue currently covers 21 measured traits. Further expansion toward 50 requires additional tested trade-offs. No weather, disaster events, lifetime learning or recurrent state are included.
 
+## Phase 7 dynamic environments
+
+[Climate presets](configs/phase7-disturbance.toml) resolve `base.preset` relative to their TOML file.
+The static option disables the overlay and keeps the 13-input layout. Dynamic networks inherit
+seven more inputs in order — daylight, season index divided by three, regional rain, warming,
+drought, flood and fire. Each lies in [0, 1]. Only the network supplies its five action requests.
+Movement constraints, metabolism, injuries and intake are resolved by the ecosystem.
+
+### Calendar and disturbances
+
+1. Before sensing on zero-based tick t, compute daylight from a cosine cycle starting at midnight.
+   Default days last 120 ticks. Spring, summer, autumn and winter each last 300 ticks.
+   Warming rises by 0.0001 per tick up to 1 independently of the calendar. Each quadrant draws
+   rain every 30 ticks with a 40% chance of a dry interval, otherwise uniform intensity.
+   The weather stream uses climate seed 71 and the world seed.
+2. Each `[[events]]` entry specifies `kind`, `start`, positive `duration` and an in-bounds
+   `area = [column, row, width, height]` in zero-based cells. Exclude permanent barriers.
+   Intensity defaults to 1 in (0, 1]. After full strength for duration ticks, fade over
+   `fade` intermediate linear steps (default 0). Remove at start + duration + fade.
+   Concurrent events of one kind take the maximum per cell. Different kinds apply together.
+3. Flood levels of at least 0.5 close cells to incoming creature centers. Residents may move
+   within their cell or leave for open cells. Flood drag reduces propulsion by up to 75%.
+   Water availability uses a stable per-source threshold against drought and warming offset
+   by rain. Any fire burns vegetation before regrowth and stops growth until it expires.
+   Otherwise light, season, rain, warming and drought scale regeneration speed from 0 to 2.
+   The base terrain and permanent connectivity stay unchanged.
+4. Light and season scale sensory range. After movement and intake, local drought and warming
+   increase thirst. Fire costs 10 health points per simulated second at full intensity.
+   Record deaths and transfers using the ecosystem ledger. Trace rows hold completed ticks,
+   vegetation energy, available water sources, population and cumulative biome transitions.
+
+### Reproducibility
+
+The versioned compressed JSON checkpoint includes resolved settings and event schedule,
+weather generator and rainfall, population and chromosomes, resource timers, ledger, decisions
+and the simulation random streams. Restore regenerates the base map from its seed, then rebuilds
+temporary effects at the last processed tick. Use the same software version. Timing fields
+measure wall time and vary. The renderer reads these overlays without advancing any stream.
+The JSON report records actual footprints, rain draws and changes to active event intensities.
+
 ## Longer-term design
 
 The diagrams, storage schema and protocols below describe proposed extensions.

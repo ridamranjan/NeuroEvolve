@@ -8,6 +8,7 @@ from time import perf_counter
 from neuroevolve.biology.reproduction import Animal, create
 from neuroevolve.core.config import SimulationConfig
 from neuroevolve.core.engine import Engine
+from neuroevolve.evolution.genome import Layout
 from neuroevolve.intelligence.actions import Action, Decision
 from neuroevolve.intelligence.controllers import Controller
 from neuroevolve.intelligence.sensors import Observation, sense
@@ -26,6 +27,8 @@ class Carcass:
 
 
 class Ecosystem(Engine):
+    layout_type = Layout
+
     def __init__(
         self, config: SimulationConfig, eco: Ecology, controller: Controller | None = None
     ):
@@ -79,6 +82,7 @@ class Ecosystem(Engine):
                 x + self.rng.uniform(-7, 7),
                 y + self.rng.uniform(-7, 7),
                 self.rng.random() * tau,
+                layout_type=self.layout_type,
             )
             self.creatures.append(c)
             self.log.register(c)
@@ -103,16 +107,17 @@ class Ecosystem(Engine):
         for uid, body in self.carcasses.items():
             self.grid.add(WorldObject(body.x, body.y, 4, "food", id=uid))
 
-    def observe(self, c: Animal) -> Observation:
-        nearby = self.world.nearby(c.x, c.y, c.genome.vision)
+    def observe(self, c: Animal, visibility: float = 1.0) -> Observation:
+        reach = c.genome.vision * visibility
+        nearby = self.world.nearby(c.x, c.y, reach)
         if c.role == "carnivore":
             nearby = [o for o in nearby if o.kind != "food"]
             nearby.extend(
                 o
-                for o in self.grid.nearby(c.x, c.y, c.genome.vision)
+                for o in self.grid.nearby(c.x, c.y, reach)
                 if o.id in self.carcasses or self.live[o.id].role == "herbivore"
             )
-        return sense(c, self.ticks < self._escape_until.get(c.id, 0), nearby)
+        return sense(c, self.ticks < self._escape_until.get(c.id, 0), nearby, reach)
 
     def replenish(self) -> None:
         self.world.advance(self.dt)
@@ -254,7 +259,7 @@ class Ecosystem(Engine):
                     a.y,
                     self.rng.random() * tau,
                     tick,
-                    (a, b),
+                    pair=(a, b),
                 )
                 child.energy = 1.6 * eco.parent_cost
                 child.hydration = 0.25 * (a.hydration + b.hydration)
@@ -297,7 +302,10 @@ class Ecosystem(Engine):
             if (
                 a.drink
                 and c.hydration < c.genome.max_hydration
-                and any(o.kind == "water" for o in self.world.nearby(c.x, c.y, c.genome.radius))
+                and any(
+                    o.kind == "water" and o.available
+                    for o in self.world.nearby(c.x, c.y, c.genome.radius)
+                )
             ):
                 self.log.flows["water"] += c.drink()
                 self.metrics.water += 1
@@ -333,7 +341,14 @@ class Ecosystem(Engine):
             - total
             - sum(
                 flows[k]
-                for k in ("decay", "digestion_loss", "metabolism", "adaptation_cost", "birth_loss")
+                for k in (
+                    "decay",
+                    "digestion_loss",
+                    "metabolism",
+                    "adaptation_cost",
+                    "birth_loss",
+                    "burned",
+                )
             )
         )
         result = asdict(self.log)

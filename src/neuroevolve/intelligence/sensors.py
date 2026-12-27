@@ -29,13 +29,16 @@ def observe(world: World, c: Creature, blocked: bool) -> Observation:
     return sense(c, blocked, world.nearby(c.x, c.y, c.genome.vision))
 
 
-def sense(c: Creature, blocked: bool, objects: Iterable[WorldObject]) -> Observation:
+def sense(
+    c: Creature, blocked: bool, objects: Iterable[WorldObject], reach: float | None = None
+) -> Observation:
     g = c.genome
+    reach = g.vision if reach is None else reach
     nearest: dict[str, tuple[float, int, float, float]] = {}
     for obj in objects:
         dx, dy = obj.x - c.x, obj.y - c.y
         d2 = dx * dx + dy * dy
-        if not obj.available or d2 > g.vision * g.vision:
+        if not obj.available or d2 > reach * reach:
             continue
         candidate = (d2, obj.id, dx, dy)
         if obj.kind not in nearest or candidate < nearest[obj.kind]:

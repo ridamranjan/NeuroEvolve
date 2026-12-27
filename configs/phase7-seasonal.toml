@@ -1,0 +1,11 @@
+[base]
+preset = "phase6-mixed.toml"
+
+[climate]
+day = 120
+season = 300
+seed = 71
+rain_interval = 30
+warming_per_tick = 0.0001
+recovery_fraction = 0.9
+hold = 10

@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 6 adds a continuous ecosystem with six biomes, herbivores, carnivores and inherited individual neural controllers.
+> Phase 7 adds seasons, regional weather, temporary disturbances and matched experiments in the continuous ecosystem.
 
 ## Overview
 
@@ -89,7 +89,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 4** - Make experiments repeatable
 - [x] **Phase 5** - Evolve network topology
 - [x] **Phase 6** - Diversify the ecosystem
-- [ ] **Phase 7** - Introduce environmental change
+- [x] **Phase 7** - Introduce environmental change
 - [ ] **Phase 8** - Investigate social behaviour
 - [ ] **Phase 9** - Benchmark and prepare a release
 
@@ -124,6 +124,57 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. The original simulation uses three biome bands and has no births. Use an ecosystem preset for continuous reproduction.
+
+### Phase 7 dynamic environments
+
+Start the visualizer or run a headless comparison from the repository root.
+Use new paths for saved files. Headless resume runs the specified number of additional ticks.
+
+```powershell
+python -m neuroevolve climate run configs/phase7-disturbance.toml
+python -m neuroevolve climate run configs/phase7-static.toml --headless
+python -m neuroevolve climate run configs/phase7-seasonal.toml --headless
+python -m neuroevolve climate run configs/phase7-disturbance.toml --headless --ticks 220 --checkpoint data/phase-7/active.bin
+python -m neuroevolve climate resume data/phase-7/active.bin --headless --ticks 380
+python -m neuroevolve climate pair configs/phase7-disturbance.toml --event 0 --seeds 49 50 51 --ticks 600 --output data/phase-7/drought.json
+python -m pytest -q --basetemp=.pytest_cache/climate-tests
+```
+
+Gold borders show drought, blue shows flood and red shows fire. The calendar displays
+active intensities. Select a creature to inspect local rainfall and warming.
+[Calendar and event settings](ARCHITECTURE.md#phase-7-dynamic-environments) describe
+the seven extra neural inputs. Static runs retain the original network dimensions.
+
+#### Paired climate measurements
+
+Select event 0 for drought, 1 for flood or 2 for wildfire. Each seed sets the world,
+policy and initialization seeds. Both arms use the same dynamic layout, founders and
+rain draws. The control omits only the selected event. Other events may affect recovery.
+
+Founder survival averages simulated seconds alive up to the horizon. Migration counts
+biome changes between the start and end of each movement across all animals, including
+offspring. Vegetation depletion is the largest fractional drop from baseline between event
+onset and run end, floored at zero. Baseline is mean global plant energy over the last
+10 available pre-event ticks, or starting energy for tick zero. Recovery is confirmed after
+10 consecutive ticks at or above 90% of baseline after the fade ends. Delay includes those
+10 ticks. A zero baseline or unconfirmed recovery gives null. Reports list unrecovered
+seeds and use only complete pairs for each estimate.
+
+Measured treatment minus control, mean ± standard error across seeds 49–51, 600 ticks
+at 10 Hz with 80 founders. All pairs reached the vegetation threshold.
+
+| Event | Founder seconds | Biome changes | Depletion (percentage points) | Recovery delay (ticks) |
+| --- | ---: | ---: | ---: | ---: |
+| Drought | −3.28 ± 0.58 | −13.33 ± 6.01 | +2.84 ± 1.24 | +166.33 ± 83.48 |
+| Flood | +0.15 ± 0.45 | −7.33 ± 5.24 | −0.01 ± 0.61 | −137.67 ± 70.05 |
+| Wildfire | −2.77 ± 0.27 | −3.00 ± 2.52 | +77.13 ± 2.85 | +106.00 ± 7.23 |
+
+Weather and resource overlay updates averaged 116.1 µs/tick over the full drought
+treatment runs (303.2 simulation ticks/s). During the map-wide drought and fade,
+updates averaged 190.3 µs/tick versus 76.4 in the same control window.
+The flood window averaged 184.6 versus 148.6 and wildfire 241.7 versus 70.8 µs/tick.
+Timings vary with load and population. These short trials cover three seeds.
+Global vegetation recovery can mask local losses and does not establish population recovery.
 
 ### Phase 6 ecosystem
 

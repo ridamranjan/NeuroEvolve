@@ -1,0 +1,35 @@
+[base]
+preset = "phase6-mixed.toml"
+
+[climate]
+day = 120
+season = 300
+seed = 71
+rain_interval = 30
+warming_per_tick = 0.0001
+recovery_fraction = 0.9
+hold = 10
+
+[[events]]
+kind = "drought"
+start = 100
+duration = 130
+area = [0, 0, 20, 12]
+intensity = 0.9
+fade = 30
+
+[[events]]
+kind = "flood"
+start = 190
+duration = 80
+area = [3, 3, 12, 6]
+intensity = 0.8
+fade = 20
+
+[[events]]
+kind = "wildfire"
+start = 300
+duration = 60
+area = [0, 0, 15, 12]
+intensity = 0.8
+fade = 20

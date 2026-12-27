@@ -52,11 +52,11 @@ Add procedural biomes, habitat barriers, food webs and in-world reproduction. St
 
 **Done when** a multi-biome scenario records births, deaths, resource flows, lineage diversity and population changes. Tests cover feeding rules, habitat constraints and trait costs.
 
-## 7. Introduce environmental change
+## 7. Introduce environmental change (complete)
 
-Add day and night, seasons, weather and resource cycles. Introduce drought, floods, fire and longer climate shifts through configurable events.
+Dynamic runs include regional rainfall, day and night, seasons, warming, drought, floods and wildfire. See the [presets and paired measurements](README.md#phase-7-dynamic-environments).
 
-**Done when** event schedules replay from a seed and paired experiments compare survival, migration and recovery with and without a disturbance.
+**Verified** through static regression, mid-event checkpoint replay and paired comparisons of survival, biome transitions, depletion and recovery.
 
 ## 8. Investigate social behaviour
 

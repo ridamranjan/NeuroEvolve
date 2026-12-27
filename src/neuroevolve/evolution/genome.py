@@ -98,14 +98,18 @@ class Chromosome:
         config = ControllerConfig(
             mode="neural", hidden=lyt.hidden, bias=lyt.bias, activation=lyt.activation
         )
-        return NeuralController(config, tuple(layers)), dict(
+        return NeuralController(config, tuple(layers), inputs=lyt.widths[0]), dict(
             zip(lyt.traits, self.genes[pos:], strict=True)
         )
 
     @classmethod
-    def sample(cls, config: SimulationConfig, rng: Random) -> "Chromosome":
-        layout = Layout.from_config(config)
-        net = NeuralController(replace(config.controller, weight_seed=rng.getrandbits(64)))
+    def sample(
+        cls, config: SimulationConfig, rng: Random, layout_type: type[Layout] = Layout
+    ) -> "Chromosome":
+        layout = layout_type.from_config(config)
+        net = NeuralController(
+            replace(config.controller, weight_seed=rng.getrandbits(64)), inputs=layout.widths[0]
+        )
         traits = {
             t: rng.uniform(*bounds) for t, bounds in zip(layout.traits, layout.bounds, strict=True)
         }

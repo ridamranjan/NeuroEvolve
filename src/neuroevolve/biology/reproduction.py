@@ -6,7 +6,7 @@ from random import Random
 from neuroevolve.biology.creature import Creature
 from neuroevolve.biology.genome import DEFAULT_RANGES, Genome
 from neuroevolve.core.config import SimulationConfig
-from neuroevolve.evolution.genome import Chromosome
+from neuroevolve.evolution.genome import Chromosome, Layout
 from neuroevolve.evolution.selection import crossover, mutate
 from neuroevolve.intelligence.neural import NeuralController
 
@@ -66,9 +66,10 @@ def create(
     heading: float,
     tick: int = 0,
     pair: tuple[Animal, Animal] | None = None,
+    layout_type: type[Layout] = Layout,
 ) -> Animal:
     if pair is None:
-        dna = Chromosome.sample(c, rng)
+        dna = Chromosome.sample(c, rng, layout_type)
         body = Genome.sample(rng, c.traits)
         extra = Adaptations(*(rng.random() for _ in fields(Adaptations)))
     else:
