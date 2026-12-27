@@ -1,7 +1,7 @@
 """Static circles indexed by center. Each item belongs to exactly one cell."""
 
 from dataclasses import dataclass
-from math import floor
+from math import floor, hypot
 from typing import Literal
 
 
@@ -47,4 +47,15 @@ class SpatialGrid:
             for obj in self.cells.get(key, ()):
                 if (obj.x - x) ** 2 + (obj.y - y) ** 2 <= (radius + obj.radius) ** 2:
                     hits.append(obj)
+        return hits
+
+    def centers(self, x: float, y: float, radius: float) -> list[tuple[float, int]]:
+        """Center-distance queries for the bounded habitat, ignoring body radii."""
+        hits = []
+        for i in range(floor((x - radius) / self.size), floor((x + radius) / self.size) + 1):
+            for j in range(floor((y - radius) / self.size), floor((y + radius) / self.size) + 1):
+                for obj in self.cells.get((i, j), ()):
+                    distance = hypot(obj.x - x, obj.y - y)
+                    if distance <= radius:
+                        hits.append((distance, obj.id))
         return hits

@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 8 adds private neural memory, local signals and optional energy transfers to the seasonal ecosystem.
+> Phase 9 provides a local Python 3.12 release candidate with a packaged demo and reproducible CPU benchmarks.
 
 ## Overview
 
@@ -91,7 +91,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 6** - Diversify the ecosystem
 - [x] **Phase 7** - Introduce environmental change
 - [x] **Phase 8** - Investigate social behaviour
-- [ ] **Phase 9** - Benchmark and prepare a release
+- [x] **Phase 9** - Benchmark and prepare a release
 
 ## Research methodology
 
@@ -124,6 +124,27 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | R, Esc | Reset with the configured seed, exit |
 
 The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. The original simulation uses three biome bands and has no births. Use an ecosystem preset for continuous reproduction.
+
+### Phase 9 local candidate
+
+Start the seeded demo with `neuroevolve demo` after installation. The [32-creature preset](configs/phase9-demo.toml)
+has six predators, 26 herbivores and a 10 Hz simulation. The first drought starts at tick 16,
+flooding at tick 31 and wildfire at tick 50. Use the controls above to inspect creatures.
+The alternate `--reference` option uses the original CPU neighbour search.
+
+For a short offline experiment, run these commands from any directory in the installed environment.
+Choose unused output paths. Resume adds ticks to the checkpoint.
+
+```powershell
+neuroevolve demo --headless --ticks 35 --checkpoint data/phase-9/demo.bin
+neuroevolve demo --headless --resume data/phase-9/demo.bin --ticks 45 --output data/phase-9/report.json
+neuroevolve social pair --ticks 80 --seeds 49 50 51 --output data/phase-9/pairs.json
+```
+
+The report contains weather, interaction records, energy balance and population measures.
+The paired report compares six conditions using the packaged preset. The default headless
+demo lasts 120 ticks. [Release notes](RELEASE.md) cover offline installation, troubleshooting,
+the benchmark matrix, dependency notices and release limitations.
 
 ### Phase 8 memory and local signals
 
@@ -449,4 +470,4 @@ The emphasis is on understanding the algorithms, building reliable software and 
 
 ## License
 
-A license has not yet been selected. Open-source release is intended.
+[MIT](LICENSE.md) © 2026 NeuroEvolve contributors. See [dependency notices](RELEASE.md#dependency-notices).

@@ -46,6 +46,8 @@ def alignment(a: tuple[float, float], b: tuple[float, float]) -> float | None:
 
 
 class Society(DynamicEcosystem):
+    reference_queries = False
+
     def __init__(self, config: SimulationConfig, eco: Ecology, climate: Climate, social: Social):
         if social.enabled and (not climate.enabled or config.controller.mode != "neural"):
             raise ValueError("Social trials require a dynamic neural preset")
@@ -82,6 +84,14 @@ class Society(DynamicEcosystem):
         return (self.social.initial,) * self.social.capacity if self.social.enabled else ()
 
     def neighbours(self, c: Animal, radius: float) -> list[tuple[float, int]]:
+        if not self.reference_queries and radius <= 5 * self.grid.size:
+            hits = [
+                (d, uid)
+                for d, uid in self.grid.centers(c.x, c.y, radius)
+                if uid != c.id and uid in self.live and self.live[uid].alive
+            ]
+            hits.sort()
+            return hits[:8]
         return nsmallest(
             8,
             (

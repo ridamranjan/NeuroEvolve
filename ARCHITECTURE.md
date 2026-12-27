@@ -256,6 +256,24 @@ trial and masks unavailable channels. These networks require their own chromosom
    alongside climate state. The inspector shows three recent events per creature.
    Historical logs grow with run length and are never controller inputs.
 
+## Phase 9 distribution and spatial queries
+
+The console entry point and module share one parser. The demo loads three relative TOML
+files from the checkout or the installed environment's `share/neuroevolve` directory.
+It uses the existing social engine, checkpoint format, renderer and paired experiment runner.
+No network service, JIT compiler or GPU is required.
+
+For local social contacts the grid enumerates centers in the query bounding box, evaluates
+Euclidean distance once, filters living non-self IDs, sorts by distance and ID, and retains
+eight candidates. The original body-overlap search followed by center filtering remains
+available via `--reference` and is used for radii larger than five grid cells. Object
+sensing and collision detection still account for body radii. Search selection has no
+effect on network weights, inputs or action semantics.
+
+[Phase 9 measurements](RELEASE.md#benchmark-matrix) separate setup, simulation, offscreen
+drawing and checkpoint costs. The benchmark compares deterministic report digests while
+tests compare decisions and memory at each step.
+
 ## Longer-term design
 
 The diagrams, storage schema and protocols below describe proposed extensions.

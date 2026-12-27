@@ -16,3 +16,4 @@ __pycache__
 
 # Local playground
 playground.py
+/build/

@@ -65,8 +65,8 @@ Added bounded memory, delayed local signals, optional energy sharing and replay.
 and common-resource controls. The short trials did not establish cooperation.
 Lifetime learning and reinforcement learning remain optional future studies.
 
-## 9. Benchmark and prepare a release
+## 9. Benchmark and prepare a release (local candidate)
 
-Profile CPU and memory use against the Phase 1 measurements. Optimize measured bottlenecks, considering Numba where useful. Prepare an interactive demo, installation guide, controls, example experiments and a license decision.
-
-**Done when** a clean local installation runs the demo and headless example, regression tests pass and published benchmark tables identify hardware, configuration and measured results.
+The [release notes](RELEASE.md) record the CPU matrix, spatial optimization, MIT decision,
+offline installation test and remaining checks. The candidate includes the seeded demo and
+a checkpointed example. Public distribution requires separate authorization.

@@ -12,6 +12,11 @@ from neuroevolve.research.experiments import compare, run_trial
 def main(argv: list[str] | None = None) -> None:
     if argv is None:
         argv = sys.argv[1:]
+    if argv[:1] == ["demo"]:
+        from neuroevolve.simulation.climate_cli import command
+
+        command(argv[1:], social=True, demo=True)
+        return
     if argv[:1] == ["social"]:
         from neuroevolve.simulation.climate_cli import command
 
@@ -27,7 +32,9 @@ def main(argv: list[str] | None = None) -> None:
 
         command(argv[1:])
         return
-    parser = argparse.ArgumentParser(description="Run a NeuroEvolve simulation")
+    parser = argparse.ArgumentParser(
+        description="Try neuroevolve demo, social --help, climate --help or experiment --help."
+    )
     parser.add_argument("--config")
     parser.add_argument("--output", type=Path, help="Save a new ecosystem JSON report")
     parser.add_argument("--seed", type=int)
