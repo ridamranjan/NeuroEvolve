@@ -1,0 +1,30 @@
+[simulation]
+world_width = 640
+world_height = 384
+tick_rate = 10
+initial_population = 60
+initial_food = 90
+initial_water = 16
+initial_obstacles = 5
+seed = 49
+
+[controller]
+mode = "neural"
+weight_seed = 23
+
+[ecosystem]
+predators = 12
+limit = 300
+coverage = [22, 30, 12, 14, 12, 10]
+isolation = true
+herbivore_speed = 1.0
+carnivore_speed = 1.2
+maturity = 10
+cooldown = 20
+parent_cost = 28
+mate_range = 28
+plant_energy = 35
+decay = 1
+sample_ticks = 100
+herbivore_habitats = ["forest", "grassland", "desert", "wetland", "tundra"]
+carnivore_habitats = ["forest", "grassland", "desert", "tundra", "mountain"]

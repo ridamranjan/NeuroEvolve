@@ -14,6 +14,16 @@ VIEW = (900, 560)
 SIZE = (1180, 660)
 BIOMES = (("Forest", "#214b40"), ("Grassland", "#506637"), ("Desert", "#92683f"))
 COLORS = {"food": "#bdff76", "water": "#63ceff", "rock": "#a59d99"}
+TERRAIN = {
+    **{name.lower(): color for name, color in BIOMES},
+    "wetland": "#326a70",
+    "tundra": "#8fa9b5",
+    "mountain": "#685e72",
+    "river": "#17528c",
+    "cliff": "#342f3a",
+    "rock": "#45474a",
+}
+ROLES = {"herbivore": "#d8ff91", "carnivore": "#ff856e", "carcass": "#bc768e"}
 INK = "#edf6f3"
 MUTED = "#adc3c4"
 ACCENT = "#67ebc1"
@@ -57,12 +67,34 @@ class Renderer:
         screen.fill("#101920")
         screen.set_clip((0, 0, *VIEW))
         width, height = engine.config.world_width, engine.config.world_height
-        for i, (_, color) in enumerate(BIOMES):
-            x, y = camera.project(i * width / 3, 0)
-            right, bottom = camera.project((i + 1) * width / 3, height)
-            pg.draw.rect(screen, color, (x, y, right - x, bottom - y))
+        ecology = hasattr(engine, "eco")
+        if ecology:
+            world = engine.world
+            for (i, j), biome in world.tiles.items():
+                terrain = world.barriers.get((i, j), biome)
+                x, y = camera.project(i * world.dx, j * world.dy)
+                right, bottom = camera.project((i + 1) * world.dx, (j + 1) * world.dy)
+                pg.draw.rect(screen, TERRAIN[terrain], (x, y, right - x, bottom - y))
+                if world.tiles.get((i - 1, j)) != biome:
+                    pg.draw.line(screen, "#b0c9bd", (x, y), (x, bottom))
+                if world.tiles.get((i, j - 1)) != biome:
+                    pg.draw.line(screen, "#b0c9bd", (x, y), (right, y))
+            for body in engine.carcasses.values():
+                pg.draw.circle(
+                    screen,
+                    ROLES["carcass"],
+                    camera.project(body.x, body.y),
+                    max(3, round(4 * camera.scale)),
+                )
+        else:
+            for i, (_, color) in enumerate(BIOMES):
+                x, y = camera.project(i * width / 3, 0)
+                right, bottom = camera.project((i + 1) * width / 3, height)
+                pg.draw.rect(screen, color, (x, y, right - x, bottom - y))
 
         for obj in engine.world.objects:
+            if ecology and obj.kind == "rock":
+                continue
             if obj.available or obj.kind != "food":
                 pg.draw.circle(
                     screen,
@@ -79,7 +111,7 @@ class Renderer:
                 inspected = c
                 pg.draw.circle(screen, "#ffdc72", (x, y), r + 5, 2)
             pg.draw.circle(screen, "#172327", (x, y), r + 1)
-            pg.draw.circle(screen, INK, (x, y), r)
+            pg.draw.circle(screen, ROLES[c.role] if ecology else INK, (x, y), r)
             tip = (x + math.cos(c.heading) * (r + 3), y + math.sin(c.heading) * (r + 3))
             pg.draw.line(screen, "#172327", (x, y), tip, 2)
         screen.set_clip(None)
@@ -93,24 +125,54 @@ class Renderer:
         self.text(920, 102, f"Meals {m.food}     Drinks {m.water}")
         self.text(920, 126, f"{fps:.0f} FPS    {m.ticks_per_second:.0f} ticks/s (compute)", MUTED)
         pg.draw.line(screen, "#395057", (920, 160), (1160, 160))
+        if ecology:
+            count = sum(c.role == "herbivore" for c in engine.creatures)
+            self.text(
+                920,
+                142,
+                f"Herb {count}   Carn {len(engine.creatures) - count}   Births {engine.log.births}",
+                ACCENT,
+            )
         if inspected is None:
             hint = "Click a creature to inspect" if selected is None else "Creature has died"
             self.text(920, 182, hint, ACCENT)
+            if ecology:
+                for i, (name, color) in enumerate({**TERRAIN, **ROLES}.items()):
+                    pg.draw.circle(screen, color, (930, 235 + i * 27), 7)
+                    self.text(950, 228 + i * 27, name.capitalize())
         else:
             c = inspected
             self.text(920, 179, f"Creature #{c.id}     {c.age:.1f} s", ACCENT, True)
             self.text(920, 211, f"Energy {c.energy:.1f}    Water {c.hydration:.1f}")
             self.text(920, 236, f"Health {c.health:.1f}")
-            self.text(920, 273, "GENOME", ACCENT)
-            for i, field in enumerate(fields(c.genome)):
-                self.text(920, 300 + i * 22, field.name.replace("_", " ").capitalize(), MUTED)
-                self.text(1100, 300 + i * 22, f"{getattr(c.genome, field.name):.4g}")
+            if ecology:
+                biome = engine.world.tiles[engine.world.cell(c.x, c.y)]
+                self.text(1040, 236, biome.capitalize(), MUTED)
+                self.text(
+                    920, 258, f"{c.role.capitalize()}   Born {c.born}   Line {c.lineage}", ACCENT
+                )
+                self.text(920, 279, "Parents   " + (" + ".join(map(str, c.parents)) or "Founder"))
+                entries = [
+                    (f.name, getattr(group, f.name))
+                    for group in (c.genome, c.traits)
+                    for f in fields(group)
+                ]
+                for i, (name, value) in enumerate(entries):
+                    self.text(920, 303 + i * 16, name.replace("_", " ").capitalize(), MUTED)
+                    self.text(1100, 303 + i * 16, f"{value:.4g}")
+            else:
+                self.text(920, 273, "GENOME", ACCENT)
+                for i, field in enumerate(fields(c.genome)):
+                    self.text(920, 300 + i * 22, field.name.replace("_", " ").capitalize(), MUTED)
+                    self.text(1100, 300 + i * 22, f"{getattr(c.genome, field.name):.4g}")
 
         if inspected is not None and inspected.id in engine.decisions:
             trace = engine.decisions[inspected.id]
             v = trace.inputs
             mode = engine.config.controller.mode
             label = "Neural (untrained)" if mode == "neural" else mode.capitalize()
+            if ecology and mode == "neural":
+                label = "Neural"
             if engine.custom_controller and mode == "neural":
                 label = "Neural (loaded)"
             self.text(18, 568, label + "  /  Inputs", ACCENT)
@@ -145,7 +207,8 @@ class Renderer:
                     self.text(638 + i * 51, y, str(int(value)) if i in (2, 3) else f"{value:.2f}")
             return
 
-        for i, (name, color) in enumerate((*BIOMES, *COLORS.items())):
+        legend = (*ROLES.items(), *COLORS.items()) if ecology else (*BIOMES, *COLORS.items())
+        for i, (name, color) in enumerate(legend):
             x = 24 + i * 144
             pg.draw.circle(screen, color, (x, 583), 7)
             self.text(x + 15, 576, name.capitalize())

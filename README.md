@@ -2,7 +2,7 @@
 
 **An artificial life, neuroevolution and emergent intelligence research platform.**
 
-> Phase 5 compares evolving feedforward graphs with fixed networks under matched evaluation budgets.
+> Phase 6 adds a continuous ecosystem with six biomes, herbivores, carnivores and inherited individual neural controllers.
 
 ## Overview
 
@@ -39,7 +39,7 @@ Traits will have meaningful costs: greater speed may require more energy, armour
 
 ### Neural intelligence
 
-Each creature receives local observations and internal biological signals, processes them through a neural controller, and produces actions such as movement, turning, eating, drinking, resting and reproduction. Later controllers may support hunting, signalling, memory and environmental manipulation.
+Neural controllers use local observations to request turning, movement, eating, drinking and rest. In ecosystem mode a carnivore can attack on contact through its eat request. Reproduction is a physiological simulation rule. Signalling, memory and environmental manipulation remain future work.
 
 The initial learning approach will evolve fixed-topology neural networks using genetic algorithms. NEAT (NeuroEvolution of Augmenting Topologies) will subsequently be explored to evolve network structure. Reinforcement learning and multi-agent learning are optional advanced research directions.
 
@@ -88,7 +88,7 @@ See the [full roadmap](ROADMAP.md) for completion criteria.
 - [x] **Phase 3** - Evolve fixed networks and traits
 - [x] **Phase 4** - Make experiments repeatable
 - [x] **Phase 5** - Evolve network topology
-- [ ] **Phase 6** - Diversify the ecosystem
+- [x] **Phase 6** - Diversify the ecosystem
 - [ ] **Phase 7** - Introduce environmental change
 - [ ] **Phase 8** - Investigate social behaviour
 - [ ] **Phase 9** - Benchmark and prepare a release
@@ -123,7 +123,44 @@ The installed `neuroevolve` command accepts the same options. Use `--controller 
 | + / - | Adjust speed from 0.25× to 8× |
 | R, Esc | Reset with the configured seed, exit |
 
-The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. Biomes are fixed bands, water is unlimited and food regrows in place. There is no reproduction, so every population eventually dies out.
+The viewer limits catch-up to 12 ticks per frame and can slow down under load. Creatures can overlap each other. The original simulation uses three biome bands and has no births. Use an ecosystem preset for continuous reproduction.
+
+### Phase 6 ecosystem
+
+Run from the project root with the environment activated. Click a creature to inspect its role, parents, founder line, biome, 21 inherited traits and last decision. Space pauses and N advances one tick. Green creatures are herbivores, orange creatures are carnivores and muted red circles are carcasses.
+
+```powershell
+python -m neuroevolve --ecosystem configs/phase6-mixed.toml
+python -m neuroevolve --ecosystem configs/phase6-isolated.toml --seed 49
+python -m neuroevolve --ecosystem configs/phase6-shared.toml --headless --ticks 500
+python -m neuroevolve --ecosystem configs/phase6-mixed.toml --headless --ticks 2500 --output data/phase-6/example.json
+```
+
+| Preset | Starting herbivores / carnivores | Purpose |
+| --- | ---: | --- |
+| [Mixed](configs/phase6-mixed.toml) | 60 / 20 | Predator and prey interaction across a river crossing |
+| [Isolated](configs/phase6-isolated.toml) | 48 / 12 | An unbroken river and different habitat permissions |
+| [Shared](configs/phase6-shared.toml) | 75 / 0 | Competition for 32 plant patches on a smaller map |
+
+Use a fresh output file. Visual runs with `--output` save on exit. JSON includes population histories, parent IDs, inherited costs, deaths, resource transfers and an energy balance. The simulation uses fixed-topology individual networks and in-world births. Phase 5 graph evolution and Phase 4 checkpoint replay remain separate experiment modes. Ecological roles do not encode a hunting or escape policy. There is no target population or automatic replacement after extinction.
+
+#### Mixed population measurements
+
+Run `./benchmarks/phase6.ps1 -Folder data/phase-6/new-density` in PowerShell with the project virtual environment active. The benchmark starts separate processes on a 640 × 384 map with seed 49, neural initialization seed 23, 20 carnivores, 10 ticks per simulated second and 2,500 ticks per run. Increasing total population also changes predator fraction. Throughput covers only ticks that started with living creatures. Memory is sampled peak process working set, including Python and NumPy, at 50 ms intervals.
+
+| Start | Births | Attack contacts | Hunting deaths | Extinction tick | Active ticks/s | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 | 8 | 41 | 1 | 1,906 | 1,195.2 | 33.67 |
+| 80 | 18 | 88 | 1 | 2,283 | 704.7 | 34.25 |
+| 160 | 75 | 412 | 17 | 1,906 | 273.1 | 35.98 |
+
+| Start | Tick 500 | Tick 1,000 | Tick 1,500 | Tick 2,000 | Tick 2,500 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 | 43 | 4 | 1 | 0 | 0 |
+| 80 | 89 | 6 | 2 | 1 | 0 |
+| 160 | 175 | 8 | 3 | 0 | 0 |
+
+In the 80-creature run, 80 founders + 18 births - 77 dehydration deaths - 19 starvation deaths - 1 hunting death - 1 age death = 0 survivors. All three populations died out without hitting the cap. These single-seed observations do not establish long-term stability. See the [ecology rules and trait catalogue](ARCHITECTURE.md#continuous-ecosystem). Test with `python -m pytest -q`.
 
 ### Phase 5 topology evolution
 

@@ -1,0 +1,28 @@
+[simulation]
+world_width = 640
+world_height = 384
+tick_rate = 10
+initial_population = 80
+initial_food = 110
+initial_water = 20
+initial_obstacles = 5
+seed = 49
+
+[controller]
+mode = "neural"
+weight_seed = 23
+
+[ecosystem]
+predators = 20
+limit = 300
+coverage = [22, 30, 12, 14, 12, 10]
+isolation = false
+herbivore_speed = 1.0
+carnivore_speed = 1.2
+maturity = 10
+cooldown = 20
+parent_cost = 28
+mate_range = 28
+plant_energy = 35
+decay = 1
+sample_ticks = 100

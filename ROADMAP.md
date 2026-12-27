@@ -44,7 +44,9 @@ Introduce NEAT structural mutations, compatibility distance and speciation. Trac
 
 **Done when** structural mutations produce valid networks, compatibility tests cover known genomes and a matched evaluation budget supports comparison with fixed networks on held-out scenarios.
 
-## 6. Diversify the ecosystem
+## 6. Diversify the ecosystem (complete)
+
+See [ecosystem presets and benchmarks](README.md#phase-6-ecosystem) and the [trait and energy rules](ARCHITECTURE.md#continuous-ecosystem).
 
 Add procedural biomes, habitat barriers, food webs and in-world reproduction. Start with predator and prey populations. Expand niches and the trait catalogue toward 50+ configurable traits as their costs become testable.
 

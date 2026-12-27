@@ -83,6 +83,10 @@ class SimulationConfig:
         with Path(path).open("rb") as file:
             document = tomllib.load(file)
 
+        return cls.from_document(document, path)
+
+    @classmethod
+    def from_document(cls, document: dict, path: str | Path = "<config>") -> Self:
         if "simulation" not in document:
             raise ValueError(f"{path}: missing [simulation] table")
         settings = document["simulation"]

@@ -4,7 +4,14 @@ from dataclasses import dataclass, field
 
 from .genome import Genome
 
-THIRST_FACTORS = {"forest": 0.8, "grassland": 1.0, "desert": 1.5}
+THIRST_FACTORS = {
+    "forest": 0.8,
+    "grassland": 1.0,
+    "desert": 1.5,
+    "wetland": 0.7,
+    "tundra": 0.9,
+    "mountain": 1.2,
+}
 
 
 @dataclass(slots=True)

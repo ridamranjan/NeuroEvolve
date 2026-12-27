@@ -1,9 +1,11 @@
 """Stable input order. Distances use target centers, bearings are fractions of pi."""
 
+from collections.abc import Iterable
 from math import atan2, pi, sqrt, tau
 from typing import NamedTuple
 
 from neuroevolve.biology.creature import Creature
+from neuroevolve.world.spatial import WorldObject
 from neuroevolve.world.terrain import World
 
 
@@ -24,9 +26,13 @@ class Observation(NamedTuple):
 
 
 def observe(world: World, c: Creature, blocked: bool) -> Observation:
+    return sense(c, blocked, world.nearby(c.x, c.y, c.genome.vision))
+
+
+def sense(c: Creature, blocked: bool, objects: Iterable[WorldObject]) -> Observation:
     g = c.genome
     nearest: dict[str, tuple[float, int, float, float]] = {}
-    for obj in world.nearby(c.x, c.y, g.vision):
+    for obj in objects:
         dx, dy = obj.x - c.x, obj.y - c.y
         d2 = dx * dx + dy * dy
         if not obj.available or d2 > g.vision * g.vision:

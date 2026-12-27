@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     parser = argparse.ArgumentParser(description="Run a NeuroEvolve simulation")
     parser.add_argument("--config")
+    parser.add_argument("--output", type=Path, help="Save a new ecosystem JSON report")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--population", type=int)
     parser.add_argument("--weight-seed", type=int, help="Neural initialization seed")
@@ -33,13 +34,23 @@ def main(argv: list[str] | None = None) -> None:
     group.add_argument(
         "--champion", type=Path, help="Load selected controller from an evolution report"
     )
+    group.add_argument("--ecosystem", type=Path, help="Load a continuous ecosystem preset")
     group.add_argument("--graph-db", type=Path, help="View a saved NEAT winner")
     parser.add_argument("--evolution-seed", type=int)
     args = parser.parse_args(argv)
     if args.ticks is not None and args.ticks < 0:
         parser.error("ticks must be non-negative")
     try:
-        config = SimulationConfig.from_toml(args.config) if args.config else SimulationConfig()
+        if args.output and not args.ecosystem:
+            parser.error("--output requires --ecosystem")
+        if args.ecosystem:
+            from neuroevolve.simulation.scenarios import load
+
+            if args.config or args.compare:
+                parser.error("Ecosystems use a standalone preset")
+            config, eco = load(args.ecosystem)
+        else:
+            config = SimulationConfig.from_toml(args.config) if args.config else SimulationConfig()
         if args.evolve or args.champion:
             from neuroevolve.research.evolution import evolve, inherited, read_champion
 
@@ -96,7 +107,32 @@ def main(argv: list[str] | None = None) -> None:
             if args.compare:
                 parser.error("--compare runs all modes, omit --controller")
             config = replace(config, controller=replace(config.controller, mode=args.controller))
-        if args.compare:
+        if args.ecosystem:
+            from neuroevolve.simulation.ecosystem import Ecosystem
+
+            if args.output and args.output.exists():
+                parser.error("Choose a new report path")
+            engine = Ecosystem(config, eco)
+            if args.headless:
+                for _ in range(args.ticks):
+                    engine.step()
+            else:
+                from neuroevolve.visualization.renderer import run
+
+                run(engine)
+            if args.output or args.headless:
+                result = engine.report()
+                if args.output:
+                    args.output.parent.mkdir(parents=True, exist_ok=True)
+                    with args.output.open("x", encoding="utf8") as output:
+                        json.dump(result, output, allow_nan=False)
+                    result = {
+                        k: v
+                        for k, v in result.items()
+                        if k not in ("ancestry", "history", "events")
+                    }
+                print(json.dumps(result, allow_nan=False))
+        elif args.compare:
             print(json.dumps(compare(config, args.ticks)))
         elif args.headless:
             print(json.dumps(run_trial(config, args.ticks, network)))

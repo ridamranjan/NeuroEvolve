@@ -130,6 +130,54 @@ Reserve the configured global elites from eligible groups. Each member contribut
 
 Snapshots include innovations, splits, next species ID, representatives, ages, best scores, stagnation counts, quotas, cohort genomes, parentage, champion and random streams. Generation summaries retain species membership, survival outcomes, hidden counts and enabled edge counts. Dense-vector diversity is unavailable for graphs. Recurrent links, lifetime learning and evolving physical traits alongside the graph are outside this implementation.
 
+## Continuous ecosystem
+
+The opt-in [mixed preset](configs/phase6-mixed.toml) loads validated simulation, controller, evolution, trait and ecosystem settings. Default Ecology values are 10 predators, cap 250, speeds 1 and 1.2 times inherited speed, maturity 10 seconds, cooldown 20 seconds, parent cost 28, mate radius 28 units, plant energy 35, decay 1 unit/s and history every 100 ticks. Presets override counts and the cap. The configured initial population includes predators. The two habitat lists default to all biomes. Simulation seed controls geometry and spawn positions. Controller weight seed controls founding genomes and inheritance. Policy randomness uses its own seed.
+
+### Habitat and movement
+
+The coverage array follows the table order. Integer percentages sum to 100. The generator divides a seeded, shuffled sequence of biome lengths along a serpentine grid path, rounding cumulative lengths to whole cells. This connects each patch before obstacles. Grid cells are at least 32 units wide and tall. Minimum world size is 256 × 192. A north–south river has one crossing unless isolation is enabled. Cliffs, rocks and river cells are impassable. Water sources for drinking are separate. Flood fill labels four-neighbor components for each role after habitat restrictions. Founders need reachable water and plants, and predators also need live prey in their component. These checks guarantee initial access only.
+
+| Biome | Default % | Travel multiplier D | Thirst multiplier |
+| --- | ---: | --- | ---: |
+| Forest | 22 | 1.35 for vegetation | 0.8 |
+| Grassland | 30 | 1 | 1 |
+| Desert | 12 | 1 | 1.5 |
+| Wetland | 14 | 1 + 0.9 × (1 - grip) for mud | 0.7 |
+| Tundra | 12 | 1.2 | 0.9 |
+| Mountain | 10 | 1.6, no plant patches | 1.2 |
+
+Movement divides speed by D at the departure cell. Travel energy multiplies displacement by D at the arrival cell. Radius-sized substeps check bounding-box corners against barriers and restricted cells. Bodies may overlap. Sensors use straight-line distance without occlusion. The ecosystem uses the same 13 observations and five outputs. The nearest edible target fills the food slot. There is no separate threat input and no automatic evasion, steering, eating or drinking.
+
+### Transfers and tick order
+
+| Role | Plants | Live herbivores | Live carnivores | Carcasses | Water |
+| --- | --- | --- | --- | --- | --- |
+| Herbivore | Eat | No | No | No | Drink |
+| Carnivore | No | Attack | No | Eat | Drink |
+
+Advance regrowth and decay, index creatures and remains, snapshot observations, request all actions, move all bodies, then rebuild the spatial hash. Resolve intake in stable creature ID order. A positive eat request below capacity can take one bite or attack one touching target. Attack contacts count attempted damage ticks, including repeated attacks. Damage is (40 + 80 × strength) × (1 - 0.6 × prey armor) × dt. Death transfers remaining energy into a single carcass. A successful killer may immediately consume a portion. Subsequent eaters only have access to the remainder. An exhausted patch regrows after regen_seconds. Carcasses decay linearly to zero. Water is unlimited and tracked in hydration units separately.
+
+After intake, charge metabolism and classify deaths. Pair eligible survivors locally by ascending ID within role and connected region. Each needs maturity, completed cooldown and at least 1.5 times the parent cost in energy. Each pays the cost and a quarter of its hydration. The newborn receives both hydration contributions and 80% of the combined energy. It appears at the first parent's position if clear for the maximum radius, and first acts next tick. A cap intervention counts a tick when an eligible pair would exceed the limit. Birth logs retain both parent IDs. Lineage diversity counts distinct first-parent founder lines among living individuals, not genetic species.
+
+Energy across bodies, plants and carcasses follows initial energy + regeneration - metabolism - adaptation upkeep - digestion loss - birth loss - decay. Transfers between stores cancel. For 80 founders, the measured opening balance was 11,821.827 and regeneration added 2,345. Costs were 6,965.468 metabolic, 1,443.477 adaptation, 729.669 digestive, 201.600 birth and 1,325.976 decay. The final stores contained 3,500.636 energy units. The unrounded residual was under 0.000000001. Zero populations still allow regrowth and decay.
+
+### Inherited trait catalogue
+
+| Original fields | Inclusive ranges | Effect or cost |
+| --- | --- | --- |
+| radius, speed, turn_rate | 3–6 units, 24–48 units/s, 2–5 rad/s | Clearance and contact, displacement cost, maximum turn |
+| vision, lifespan | 60–120 units, 120–240 s | Local range and configured vision cost, age limit |
+| max_energy, max_hydration, max_health | 80–120 each | Storage and damage capacities |
+| basal_rate, movement_cost | 0.8–1.2/s, 0.02–0.04/unit | Continuous and distance-based energy use |
+| thirst_rate | 1–2/s | Hydration expenditure before habitat factor |
+| food_gain, water_gain | 25–45, 35–55 | Maximum raw bite and drink |
+| starvation_damage, dehydration_damage | 4–8/s, 6–10/s | Health lost per empty reserve |
+
+Each additional trait ranges from zero to one and costs 0.06 × its value in energy per second. Grip reduces mud drag. Insulation lowers extra cold expenditure to 0.45 × (1 - insulation) per second in tundra and mountains. Digestion retains 60% + 40% × digestion of raw intake. Armor reduces incoming attack damage. Strength increases attack damage. Fertility scales cooldown by 1 - 0.4 × fertility.
+
+Every founder receives a distinct sampled fixed network. Existing chromosome crossover and bounded mutation handle the network and configured evolved genes. Other body fields and adaptations independently choose either parent's value, then apply the same mutation probability and Gaussian scale within their bounds. Both parents must have the same role. Neural controllers never receive fitness, ancestry or role as instructions. Reproduction is automatic physiology independent of the action vector. The catalogue currently covers 21 measured traits. Further expansion toward 50 requires additional tested trade-offs. No weather, disaster events, lifetime learning or recurrent state are included.
+
 ## Longer-term design
 
 The diagrams, storage schema and protocols below describe proposed extensions.
